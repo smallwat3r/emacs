@@ -223,8 +223,10 @@ stop at any time: kill the buffer.  ARGS are the options of
 
 (transient-define-prefix sw-claude-trace-menu ()
   "Review what the sandboxed Claude sessions of this project did."
+  :incompatible '(("--verbose" "--json"))
   ["Show"
    ("-v" "Commands, diffs and output whole" "--verbose")
+   ("-j" "As JSON Lines" "--json")
    ("-f" "Only what went wrong" "--failed")
    ("-o" "Only these kinds" "--only="
     :prompt "Kinds, comma separated (bash,net,edit,dns...): ")]
