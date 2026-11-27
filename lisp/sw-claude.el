@@ -708,9 +708,9 @@ credits itself.  Once done, the new commits are re-signed on the host."
              (file-executable-p sw-claude-airlock-script))
   :after inheritenv
   :init
+  ;; No --dangerously-skip-permissions: the launcher gives it unless
+  ;; CLAUDE_AIRLOCK_ASK=1, and one given here would override that
   (setq claude-code-program sw-claude-airlock-script
-        claude-code-program-switches
-        '("--dangerously-skip-permissions")
         claude-code-terminal-backend 'eat
         claude-code-notification-function #'sw-claude-notify
         claude-code-toggle-auto-select t
