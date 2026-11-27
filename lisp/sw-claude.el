@@ -368,21 +368,38 @@ The same container a Claude session gets, to look around in it."
   '(("extra-dirs" . dirs)
     ("extra-dirs-read-only" . dirs-ro)
     ("worktree" . worktree)
+    ("model" . model)
+    ("effort" . effort)
     ("net-filter" . "CLAUDE_AIRLOCK_NET_FILTER=1")
+    ;; The filter asks before it refuses a host, so it needs the filter
+    ("net-ask" . ("CLAUDE_AIRLOCK_NET_FILTER=1" "CLAUDE_AIRLOCK_NET_ASK=1"))
     ("ssh-agent" . "CLAUDE_AIRLOCK_SSH_AGENT=1")
+    ("connectors" . "CLAUDE_AIRLOCK_CONNECTORS=1")
     ;; Ahead of the plain socket: of two settings of one variable the
     ;; first counts, and full includes the other
     ("docker-socket-full" . "CLAUDE_AIRLOCK_DOCKER_SOCKET=full")
     ("docker-socket" . "CLAUDE_AIRLOCK_DOCKER_SOCKET=1")
     ("writable-config" . "CLAUDE_AIRLOCK_RW_CONFIG=1")
     ("shared-history" . "CLAUDE_AIRLOCK_SHARED_HISTORY=1")
+    ;; Claude Code asks before it uses a tool, as outside the sandbox
+    ("ask" . "CLAUDE_AIRLOCK_ASK=1")
+    ;; Claude Code's own UI in place of line mode, where /login works
+    ("native-ui" . "CLAUDE_AIRLOCK_LINE_MODE=0")
+    ("injection-stop" . "CLAUDE_AIRLOCK_INJECTION_STOP=1")
     ("telemetry" . "CLAUDE_AIRLOCK_TELEMETRY=1")
+    ("api-log" . "CLAUDE_AIRLOCK_API_LOG=1")
     ("no-net-log" . "CLAUDE_AIRLOCK_NET_LOG=0")
     ("no-proc-log" . "CLAUDE_AIRLOCK_PROC_LOG=0")
     ("no-cache" . "CLAUDE_AIRLOCK_CACHE=0"))
   "What `sw-claude-with-options' offers for one session.
-Each name comes with the setting of the launcher it stands for, or
-with a symbol for what is asked for next.")
+Each name comes with the settings of the launcher it stands for, one
+or a list of them, or with a symbol for what is asked for next.")
+
+(defconst sw-claude-models '("opus" "sonnet" "haiku" "fable")
+  "Model aliases offered by `sw-claude-with-options', any other is taken.")
+
+(defconst sw-claude-efforts '("low" "medium" "high" "xhigh" "max")
+  "Effort levels offered by `sw-claude-with-options'.")
 
 (defun sw-claude--read-dirs (prompt)
   "Read directories with PROMPT until none is added, colon separated."
@@ -400,9 +417,10 @@ with a symbol for what is asked for next.")
 (defun sw-claude-with-options (options)
   "Start Claude with OPTIONS, names of `sw-claude-session-options'.
 They hold for this one session: directories mounted next to the
-project, a git worktree of its own, and the doors of the sandbox
-that are closed unless asked for.  What every session should get
-belongs in ~/.config/claude-airlock/config instead."
+project, a git worktree of its own, the model and effort it starts
+on, how Claude Code runs, and the doors of the sandbox that are
+closed unless asked for.  What every session should get belongs in
+~/.config/claude-airlock/config instead."
   (interactive
    (list (completing-read-multiple
           "Session options (comma separated): "
@@ -426,7 +444,22 @@ belongs in ~/.config/claude-airlock/config instead."
                    (if (string-empty-p name)
                        '("--worktree")
                      (list "--worktree" name)))))
-          (setting (push setting env)))))
+          ;; Empty leaves the choice to Claude Code
+          ('model
+           (push (concat "CLAUDE_AIRLOCK_MODEL="
+                         (completing-read
+                          "Model (empty for Claude Code's own): "
+                          sw-claude-models))
+                 env))
+          ('effort
+           (push (concat "CLAUDE_AIRLOCK_EFFORT="
+                         (completing-read
+                          "Effort (empty for Claude Code's own): "
+                          sw-claude-efforts nil t))
+                 env))
+          (settings
+           (dolist (setting (ensure-list settings))
+             (push setting env))))))
     (let ((process-environment
            (append (nreverse env) process-environment)))
       (claude-code--start nil switches))))
