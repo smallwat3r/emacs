@@ -686,15 +686,118 @@ loop is free, a synchronous call would deadlock until gpg gives up."
                         (message "claude-commit done, commits signed"))))
     (message "claude-commit done, no upstream so commits left unsigned")))
 
+(defun sw-claude--git (&rest args)
+  "Run git with ARGS in `default-directory'.
+Return its standard output, trimmed, when it exits successfully, else
+nil.  Standard error is discarded."
+  (with-temp-buffer
+    (when (zerop (apply #'call-process "git" nil '(t nil) nil args))
+      (string-trim (buffer-string)))))
+
+(defun sw-claude--git-identity ()
+  "Return the \"Name <email>\" git commits with here on the host.
+Nil when either is not configured."
+  (let ((name (sw-claude--git "config" "user.name"))
+        (email (sw-claude--git "config" "user.email")))
+    (when (and name email)
+      (format "%s <%s>" name email))))
+
+(defun sw-claude--identity-rewrite-refused (before range)
+  "Return why the commits of RANGE are not rewritten, nil when they can be.
+BEFORE is the HEAD the range starts from, nil when there was none.
+Not while a rebase is in progress, which the rewrite would fail on and
+then abort, nor when a remote branch has any of them, nor when BEFORE
+shares no history with HEAD."
+  (cond
+   ((seq-some (lambda (dir)
+                (when-let* ((path (sw-claude--git "rev-parse" "--git-path" dir)))
+                  (file-exists-p path)))
+              '("rebase-merge" "rebase-apply"))
+    "a rebase is in progress")
+   ((not (equal (sw-claude--git "rev-list" "--count" range)
+                (sw-claude--git "rev-list" "--count" range "--not" "--remotes")))
+    "some of them are on a remote branch")
+   ((and before (not (sw-claude--git "merge-base" before "HEAD")))
+    (format "%s shares no history with HEAD" before))))
+
+(defun sw-claude--reset-commit-identity (before)
+  "Rewrite the commits since BEFORE with the host's git identity.
+BEFORE is the HEAD before the session, nil to rewrite from the root.
+The rebase starts from where BEFORE and HEAD meet, which also covers a
+commit of before the session that it amended.  Commits are left
+unsigned, as a gpg prompt would block Emacs here, signing is left to
+`sw-claude--resign-commits'.  Return nil on success, else the output
+of the failed rebase, which is then aborted."
+  (let* ((base (and before (sw-claude--git "merge-base" before "HEAD")))
+         (amend "git commit --amend --no-edit --allow-empty --reset-author")
+         ;; The -c options reach the git of --exec too.  No hooks, nor
+         ;; auto maintenance: both can leave a process in the background
+         ;; with the output pipe open (a post-commit hook's wl-copy), and
+         ;; the call would wait on it
+         (args (append (list "-c" "commit.gpgsign=false"
+                             "-c" "core.hooksPath=/dev/null"
+                             "-c" "maintenance.auto=false" "rebase"
+                             "--autostash" "--rebase-merges" "--exec" amend)
+                       (if base (list base) (list "--root")))))
+    (with-temp-buffer
+      (unless (zerop (apply #'call-process "git" nil t nil args))
+        (prog1 (string-trim (buffer-string))
+          (call-process "git" nil nil nil "rebase" "--abort"))))))
+
+(defun sw-claude--fix-commit-identity (before)
+  "Give the commits made since BEFORE the host's git identity.
+BEFORE is the HEAD before the session, nil when there was none.
+In the sandbox git can commit as another identity than on the host:
+claude-airlock refuses to mount what a git config includes when a
+session can write that config (dotfiles a session was once given),
+so an includeIf for a work identity never applies there.  A forge then
+refuses the push.  The commits are rewritten here, where the includes
+apply, unless `sw-claude--identity-rewrite-refused' says why not, and
+a warning says what was found either way."
+  (let* ((identity (sw-claude--git-identity))
+         (range (if before (concat before "..HEAD") "HEAD"))
+         (found (and identity
+                     (sw-claude--git "log" "--format=%an <%ae>%n%cn <%ce>"
+                                     range)))
+         (wrong (and found
+                     (delete-dups
+                      (seq-remove (lambda (each) (equal each identity))
+                                  (split-string found "\n" t))))))
+    (cond
+     ((not identity)
+      (display-warning
+       'sw-claude "No git identity on the host, commit identities unchecked"))
+     (wrong
+      (let* ((count (sw-claude--git "rev-list" "--count" range))
+             (said (format "%s commit(s) of claude-commit carry %s instead of %s"
+                           count (string-join wrong ", ") identity))
+             (refused (sw-claude--identity-rewrite-refused before range))
+             (failed (unless refused
+                       (sw-claude--reset-commit-identity before))))
+        (display-warning
+         'sw-claude
+         (cond
+          (refused (format "%s, left as they are: %s" said refused))
+          (failed (format "%s, rewriting them failed: %s" said failed))
+          (t (format "%s, rewritten with %s (check what the sandbox \
+mounts of the git config)" said identity)))
+         (if (or refused failed) :error :warning)))))))
+
 (defun sw-claude-commit ()
   "Stage and commit the repo changes with an ephemeral sandboxed Claude.
 Claude groups the changes into logical commits, never pushes and never
-credits itself.  Once done, the new commits are re-signed on the host."
+credits itself.  Once done, the new commits are given the host's git
+identity when the sandbox committed with another one, see
+`sw-claude--fix-commit-identity', and are re-signed on the host."
   (interactive)
-  (unless (locate-dominating-file default-directory ".git")
-    (user-error "Not in a git repository"))
-  (sw-claude-ephemeral "commit" sw-claude-commit-prompt "sonnet"
-                       #'sw-claude--resign-commits))
+  (let ((default-directory
+         (or (locate-dominating-file default-directory ".git")
+             (user-error "Not in a git repository"))))
+    (let ((before (sw-claude--git "rev-parse" "--verify" "-q" "HEAD")))
+      (sw-claude-ephemeral "commit" sw-claude-commit-prompt "sonnet"
+                           (lambda ()
+                             (sw-claude--fix-commit-identity before)
+                             (sw-claude--resign-commits))))))
 
 ;; Required dependency for claude-code
 (use-package inheritenv
