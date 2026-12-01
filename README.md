@@ -52,6 +52,17 @@ that can run commands on the host, what the session reached on the network).
 The buffer goes once it is done, and what it reports is kept in
 `*claude-airlock*`. Killing the buffer a second time forces it.
 
+Each session runs in a tmux of its own on the host (`sw-claude-tmux`, on when
+tmux is installed, `no-tmux` in the session options turns it off for one), so
+`claude-airlock --attach` reaches it from another terminal, over SSH from the
+phone or the laptop. Ending it works as above, and `sw-claude-detach` (`D` in
+the menu) closes its buffer and leaves it running. `SPC r s` lists the
+sessions of every project, those in tmux that no buffer shows too, each said to
+be in tmux or not, and picking one of those attaches it in a new buffer. A
+project with several sessions offers them all the same way wherever Claude asks
+which one, and the one session of a project with no buffer is attached by
+`SPC r t`. The sandbox shell and `SPC r g` never run in tmux.
+
 To upgrade the pinned versions of the image, then rebuild it:
 
 ```

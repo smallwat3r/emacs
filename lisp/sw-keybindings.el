@@ -351,7 +351,7 @@ DEF is a command or nil (prefix-only label)."
     ("r n" claude-code-new-instance "New instance")
     ("r d" claude-code-start-in-directory
      "Start in directory")
-    ("r s" claude-code-select-buffer "Switch buffer")
+    ("r s" sw-claude-select-session "Switch session")
     ("r t" sw-claude-code-toggle "Toggle Claude")
     ("r r" claude-code-send-region "Send region")
     ("r p" claude-code-send-command "Send command")
