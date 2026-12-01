@@ -1110,6 +1110,19 @@ Never rewrite pushed commits. Do not push, I'll review and do it manually."
   (expand-file-name "~/.local/state/claude/ephemeral.log")
   "File where every `sw-claude-ephemeral' run is appended.")
 
+(defun sw-claude--ephemeral-filter (proc string)
+  "Append STRING, the output of PROC, to its buffer as plain lines.
+The output comes through a pty: colours are applied, other terminal
+control sequences (the cursor shown again on exit) and the carriage
+returns of its line ends are dropped.  A sequence split between two
+chunks is held back by `ansi-color-apply' until the rest comes."
+  (let ((buffer (process-buffer proc)))
+    (when (buffer-live-p buffer)
+      (with-current-buffer buffer
+        (save-excursion
+          (goto-char (point-max))
+          (insert (ansi-color-apply (string-replace "\r" "" string))))))))
+
 (defun sw-claude-ephemeral (name prompt &optional model on-success)
   "Run PROMPT in an ephemeral headless sandboxed Claude session.
 Launches a one-shot claude -p in a fresh Docker container that is
@@ -1135,6 +1148,8 @@ successful run, with `default-directory' set to the run directory."
                   process-environment)))
     (with-current-buffer buffer
       (erase-buffer)
+      ;; Nothing left over from a sequence the last run cut short
+      (setq-local ansi-color-context nil)
       (insert (format "=== %s | %s | %s\n"
                       (format-time-string "%F %T") name default-directory)))
     (make-process
@@ -1143,6 +1158,7 @@ successful run, with `default-directory' set to the run directory."
      ;; A pty, the launcher then gives the container a TTY as in an
      ;; interactive session
      :connection-type 'pty
+     :filter #'sw-claude--ephemeral-filter
      :command (append (list sw-claude-airlock-script
                             "--dangerously-skip-permissions")
                       (when model (list "--model" model))
