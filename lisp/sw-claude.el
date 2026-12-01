@@ -1,22 +1,25 @@
 ;;; sw-claude.el --- Claude Code integration -*- lexical-binding: t -*-
 
 ;;; Commentary:
-;; Integration with claude-code CLI for AI-assisted coding.
+;; Claude Code sessions for AI-assisted coding, each in an eat buffer.
 ;; Claude runs inside a Docker sandbox via the claude-airlock launcher
 ;; (from the claude-airlock repository), which mounts the project
 ;; directory, shares the login and the git config, and keeps a record
-;; of what each session did.  On top of the sessions themselves this
-;; covers the launcher's own features: opening doors for one session
-;; (egress filter, SSH agent, Docker socket), a shell in the sandbox,
-;; the trace of a session and following one live, the upkeep of the
-;; image, ending a session so that the launcher's checks run, and the
-;; sessions that run in tmux, reached from elsewhere too.
+;; of what each session did.  On top of the sessions themselves, and
+;; sending them regions, files and commands, this covers the launcher's
+;; own features: opening doors for one session (egress filter, SSH
+;; agent, Docker socket), a shell in the sandbox, the trace of a
+;; session and following one live, the upkeep of the image, ending a
+;; session so that the launcher's checks run, and the sessions that run
+;; in tmux, reached from elsewhere too.
 
 ;;; Code:
 
 (require 'sw-lib)
+(require 'sw-terminal)
 (require 'cl-lib)
 (require 'seq)
+(require 'project)
 (require 'ansi-color)
 (require 'transient)
 
@@ -48,7 +51,7 @@ sandbox shell and `sw-claude-ephemeral' runs never use it."
     (call-process "notify-send" nil nil nil title message)))
 
 (defun sw-claude-display-buffer-full-frame (buffer)
-  "Display claude-code BUFFER.
+  "Display BUFFER, that of a Claude session, return its window.
 If only one window exists, use full frame.
 If in a split view, display in the current window."
   (display-buffer buffer
@@ -297,6 +300,77 @@ which indents what it shows, has nothing."
     (sw-claude-notify "Claude sandbox"
                       (format "%s left something to review" session))))
 
+;;; Session buffers
+
+;; A session runs in a buffer named *claude:DIR:INSTANCE*, DIR its
+;; directory and INSTANCE its name among the sessions of DIR.  The
+;; launcher gets that name as CLAUDE_BUFFER_NAME, and names the
+;; container and the tmux session after the instance in it.
+
+(defconst sw-claude--buffer-regexp
+  "\\`\\*claude:\\([^:]+\\)\\(?::\\([^*]+\\)\\)?\\*\\'"
+  "What the name of a session buffer is, its directory and its instance.")
+
+(defun sw-claude--session-dir ()
+  "Return the directory a Claude session of the current buffer runs in.
+The root of its project, else the directory of its file, else
+`default-directory'."
+  (file-name-as-directory
+   (expand-file-name
+    (if-let* ((project (project-current)))
+        (project-root project)
+      (if buffer-file-name
+          (file-name-directory buffer-file-name)
+        default-directory)))))
+
+(defun sw-claude--buffer-name (dir instance)
+  "Return the name of the buffer of INSTANCE, a session in DIR."
+  (format "*claude:%s:%s*"
+          (file-name-as-directory (abbreviate-file-name (file-truename dir)))
+          instance))
+
+(defun sw-claude--buffer-p (buffer)
+  "Non-nil when BUFFER, a buffer or its name, is that of a Claude session."
+  (when-let* ((name (if (stringp buffer) buffer (buffer-name buffer))))
+    (string-match-p sw-claude--buffer-regexp name)))
+
+(defun sw-claude--buffer-dir (buffer)
+  "Return the directory of the session of BUFFER, a Claude buffer."
+  (let ((name (buffer-name buffer)))
+    (when (and name (string-match sw-claude--buffer-regexp name))
+      (match-string 1 name))))
+
+(defun sw-claude--instance-of (buffer-name)
+  "Return the instance of the session of BUFFER-NAME, nil for none."
+  (when (string-match sw-claude--buffer-regexp buffer-name)
+    (match-string 2 buffer-name)))
+
+(defun sw-claude--instance-name (buffer)
+  "Return the instance of the session of BUFFER, \"default\" for none."
+  (or (sw-claude--instance-of (buffer-name buffer)) "default"))
+
+(defun sw-claude--display-name (buffer)
+  "Return how BUFFER, a Claude buffer, is named among those of any project."
+  (let ((dir (sw-claude--buffer-dir buffer)))
+    (format "%s:%s (%s)"
+            (file-name-nondirectory (directory-file-name dir))
+            (sw-claude--instance-name buffer)
+            dir)))
+
+(defun sw-claude--all-buffers ()
+  "Return the Claude buffers, of any project."
+  (seq-filter #'sw-claude--buffer-p (buffer-list)))
+
+(defun sw-claude--buffers-in (dir)
+  "Return the Claude buffers of the sessions in DIR."
+  (seq-filter (lambda (buffer)
+                (file-equal-p (sw-claude--buffer-dir buffer) dir))
+              (sw-claude--all-buffers)))
+
+(defun sw-claude--not-running ()
+  "Say that no Claude session runs."
+  (message "Claude is not running"))
+
 ;;; Sessions in tmux
 
 ;; With CLAUDE_AIRLOCK_TMUX=1 the launcher runs its session in a tmux
@@ -309,19 +383,6 @@ which indents what it shows, has nothing."
 ;; read through tmux, its long lines whole where the window wraps them.
 ;; Every call of tmux names the socket and reads no config file, as the
 ;; launcher's own do: what tmux reads can run commands on the host.
-
-(defvar claude-code--auto-mode-enabled)
-(defvar claude-code-program-switches)
-(defvar claude-code-display-window-fn)
-(declare-function claude-code--find-all-claude-buffers "claude-code" ())
-(declare-function claude-code--find-claude-buffers-for-directory
-                  "claude-code" (directory))
-(declare-function claude-code--extract-instance-name-from-buffer-name
-                  "claude-code" (buffer-name))
-(declare-function claude-code--buffer-display-name "claude-code" (buffer))
-(declare-function claude-code--show-not-running-message "claude-code" ())
-(declare-function claude-code--get-or-prompt-for-buffer "claude-code" ())
-(declare-function claude-code--directory "claude-code" ())
 
 (defconst sw-claude--held-regexp
   (concat "^claude-airlock: done\\(?: with status [0-9]+\\)?,"
@@ -348,11 +409,6 @@ which indents what it shows, has nothing."
                (:copier nil))
   "A session that runs in a tmux of the launcher's."
   name socket project attached buffer-name)
-
-(defun sw-claude--tmux-process-environment (_buffer-name _dir)
-  "Run a Claude session in tmux or not, as `sw-claude-tmux' says.
-For `claude-code-process-environment-functions'."
-  (list (format "CLAUDE_AIRLOCK_TMUX=%d" (if sw-claude-tmux 1 0))))
 
 (defun sw-claude--tmux-dir ()
   "Return the directory of the sockets of the sessions in tmux.
@@ -567,17 +623,13 @@ SHORT leaves its project out, for a choice within that project."
               "attached elsewhere"
             "detached")))
 
-(defun sw-claude--instance-of (buffer-name)
-  "Return the claude-code instance of BUFFER-NAME, nil for none."
-  (claude-code--extract-instance-name-from-buffer-name buffer-name))
-
 (defun sw-claude--buffer-label (buffer &optional short)
   "Return how BUFFER, a Claude buffer, is offered: whether it is in tmux.
 SHORT names its instance alone, for a choice within its project."
   (format "%s [%s]"
           (if short
-              (or (sw-claude--instance-of (buffer-name buffer)) "default")
-            (claude-code--buffer-display-name buffer))
+              (sw-claude--instance-name buffer)
+            (sw-claude--display-name buffer))
           (if (or (sw-claude--tmux-socket-of buffer)
                   (buffer-local-value 'sw-claude--tmux-expected buffer))
               "tmux"
@@ -615,8 +667,6 @@ tmux server: killing BUFFER alone would only detach from it."
 For `kill-buffer-query-functions'."
   (not (sw-claude--end-session (current-buffer))))
 
-(declare-function claude-code--kill-buffer "claude-code" (buffer))
-
 (defun sw-claude--session-ended (_proc)
   "Keep what the launcher said when the session of this buffer ended.
 For `eat-exit-hook'.  In tmux that was taken from its window, see
@@ -639,10 +689,7 @@ is over, or goes on without it, detached."
                (message "%s ended, the sandbox has nothing to report"
                         name)))))
     (when sw-claude--kill-on-exit
-      (if (and (string-prefix-p "*claude:" name)
-               (fboundp 'claude-code--kill-buffer))
-          (claude-code--kill-buffer buffer)
-        (kill-buffer buffer)))))
+      (kill-buffer buffer))))
 
 (defun sw-claude--watch-session (&optional tmux)
   "End the session of the current eat buffer through its launcher.
@@ -654,24 +701,405 @@ TMUX non-nil when the launcher runs that session in tmux."
   (add-hook 'kill-buffer-query-functions
             #'sw-claude--kill-buffer-query nil t))
 
-(defun sw-claude--watch-claude-session ()
-  "Watch a Claude session as `sw-claude-tmux' runs it.
-For `claude-code-start-hook'."
-  (sw-claude--watch-session sw-claude-tmux))
-
-(defun sw-claude--kill-buffer-advice (orig-fn buffer)
-  "Around advice for `claude-code--kill-buffer' on BUFFER.
-ORIG-FN deletes the process, which kills the launcher on the spot.
-End the session through the launcher instead, and leave ORIG-FN
-the buffers that have none to end."
-  (unless (sw-claude--end-session buffer)
-    (funcall orig-fn buffer)))
-
 ;;; Sessions
 
+(defvar eat-terminal)
 (defvar eat-kill-buffer-on-exit)
+(defvar eat-enable-mouse)
+(defvar eat-enable-alternative-display)
+(defvar eat-enable-directory-tracking)
+(defvar eat-enable-shell-command-history)
+(defvar eat--semi-char-mode)
+(defvar eat--synchronize-scroll-function)
 (declare-function eat-make "eat"
                   (name program &optional startfile &rest switches))
+(declare-function eat--adjust-process-window-size "eat" (process windows))
+(declare-function eat-term-display-cursor "eat" (terminal))
+(declare-function eat-term-set-parameter "eat" (terminal parameter value))
+(declare-function eat-term-send-string-as-yank "eat" (terminal args))
+
+(defconst sw-claude-large-buffer-threshold 100000
+  "Characters of a buffer that `sw-claude-send-region' sends without asking.")
+
+(defvar sw-claude--command-history nil
+  "What was sent to Claude sessions with `sw-claude-send-command'.")
+
+(defvar sw-claude--elsewhere (make-hash-table :test #'equal)
+  "The Claude buffer of another project picked for a directory with none.")
+
+(defun sw-claude--check-launcher ()
+  "Signal a `user-error' unless the launcher and Docker are there."
+  (unless (file-executable-p sw-claude-airlock-script)
+    (user-error "No claude-airlock launcher at %s" sw-claude-airlock-script))
+  (unless (executable-find "docker")
+    (user-error "No docker on `exec-path', the sandbox needs it")))
+
+(defun sw-claude--read-instance (dir taken)
+  "Read the name of a new session in DIR, none of TAKEN.
+The launcher names the session after it, which takes no colon."
+  (let (name)
+    (while (not name)
+      (let ((input (string-trim
+                    (read-string
+                     (format "Session name for %s%s: "
+                             (abbreviate-file-name dir)
+                             (if taken
+                                 (format " (running: %s)"
+                                         (string-join taken ", "))
+                               ""))))))
+        (cond ((string-empty-p input)
+               (message "A session needs a name")
+               (sit-for 1))
+              ((string-match-p "[:*]" input)
+               (message "A session name takes no : or *")
+               (sit-for 1))
+              ((member input taken)
+               (message "%s runs already" input)
+               (sit-for 1))
+              (t (setq name input)))))
+    name))
+
+(defun sw-claude--kill-stale-buffers ()
+  "Kill the Claude buffers whose launcher is gone."
+  (dolist (buffer (sw-claude--all-buffers))
+    (unless (get-buffer-process buffer)
+      (kill-buffer buffer))))
+
+(defun sw-claude--bell (_terminal)
+  "Say that a Claude session waits for its user.
+For the `ring-bell-function' of its terminal, Claude Code rings it."
+  (sw-claude-notify "Claude ready" "Waiting for your response"))
+
+(defun sw-claude--synchronize-scroll (windows)
+  "Keep the cursor of a Claude session in view in WINDOWS.
+For `eat--synchronize-scroll-function'.  The prompt stays at the bottom
+of the window, and a cursor out of view is centred, instead of eat's
+jump to the start of the terminal.  WINDOWS may hold `buffer', for the
+point of the current buffer.  Nothing moves while the terminal is not
+in semi-char mode, read as it is in evil's normal state."
+  (dolist (window windows)
+    (if (eq window 'buffer)
+        (goto-char (eat-term-display-cursor eat-terminal))
+      (when eat--semi-char-mode
+        (let ((cursor (eat-term-display-cursor eat-terminal)))
+          (set-window-point window cursor)
+          (cond ((>= cursor (- (point-max) 2))
+                 (with-selected-window window
+                   (goto-char cursor)
+                   (recenter -1)))
+                ((not (pos-visible-in-window-p cursor window))
+                 (with-selected-window window
+                   (goto-char cursor)
+                   (recenter)))))))))
+
+(defun sw-claude--adjust-window-size (process windows)
+  "Resize the terminal of PROCESS, a Claude session, when its width changes.
+For the `adjust-window-size-function' of PROCESS, in place of eat's,
+which WINDOWS, those that show its buffer, are passed on to.  A change
+of height alone, a minibuffer that grows over the window or a window
+split off below it, is left out: the TUI, or tmux, would redraw for
+it, and leave copies of the screen in the scrollback.  The terminal
+keeps its height then, its window shows its last rows, or more of
+what scrolled off."
+  (when-let* ((size (funcall window-adjust-process-window-size-function
+                             process windows))
+              ((not (eql (car size) (process-get process 'sw-claude-width)))))
+    (process-put process 'sw-claude-width (car size))
+    (eat--adjust-process-window-size process windows)))
+
+(defun sw-claude-send-escape ()
+  "Send Escape to the Claude session of this buffer."
+  (interactive)
+  (sw-eat--send "\e"))
+
+(defun sw-claude-send-newline ()
+  "Go on to a new line of the prompt of the Claude session of this buffer."
+  (interactive)
+  (sw-eat--send "\e\C-m"))
+
+(defun sw-claude-send-return ()
+  "Send the prompt of the Claude session of this buffer."
+  (interactive)
+  (sw-eat--send "\r"))
+
+(defvar sw-claude-session-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "C-g") #'sw-claude-send-escape)
+    (define-key map (kbd "<S-return>") #'sw-claude-send-newline)
+    (define-key map (kbd "<return>") #'sw-claude-send-return)
+    map)
+  "Keys of a Claude session buffer, over those of eat.")
+
+(defun sw-claude--setup-session (tmux)
+  "Set up the current buffer, that of a Claude session just started.
+Its copies come without the TUI's padding, the mouse wheel scrolls
+the window, which eat would otherwise forward to the TUI once Claude
+tracks the mouse, and what scrolls off is kept when the session runs
+in tmux, which draws on the alternate screen where eat keeps no
+scrollback.  Its terminal is resized for a change of width alone,
+its bell notifies, and its launcher is watched, TMUX non-nil when it
+runs the session in tmux."
+  (setq-local filter-buffer-substring-function #'sw-claude--filter-substring
+              eat-enable-mouse nil
+              ;; Paths in the sandbox are no directory of the host's
+              eat-enable-directory-tracking nil
+              eat-enable-shell-command-history nil
+              eat--synchronize-scroll-function #'sw-claude--synchronize-scroll)
+  ;; Obsolete since eat 0.9, without a replacement, and still read
+  ;; each time a program asks for the alternate screen
+  (with-suppressed-warnings ((obsolete eat-enable-alternative-display))
+    (setq-local eat-enable-alternative-display nil))
+  (when-let* ((process (get-buffer-process (current-buffer))))
+    (process-put process 'adjust-window-size-function
+                 #'sw-claude--adjust-window-size))
+  (when (bound-and-true-p eat-terminal)
+    (eat-term-set-parameter eat-terminal 'ring-bell-function
+                            #'sw-claude--bell))
+  (face-remap-add-relative 'nobreak-space :underline nil)
+  (unless (eq (current-local-map) sw-claude-session-map)
+    (set-keymap-parent sw-claude-session-map (current-local-map))
+    (use-local-map sw-claude-session-map))
+  (sw-claude--watch-session tmux))
+
+(cl-defun sw-claude--start (dir &key switches instance ask-instance
+                                (tmux sw-claude-tmux) (display t))
+  "Start a Claude session in DIR, return its buffer.
+SWITCHES go to the launcher.  INSTANCE names the session among those
+of DIR, read when not given and DIR has one already, or ASK-INSTANCE
+is non-nil, else \"default\".  TMUX non-nil runs it in tmux, see
+`sw-claude-tmux'.  DISPLAY non-nil shows and selects its window,
+before the launcher starts: eat sizes the terminal from it, and
+starts at 80x24 without one."
+  (sw-claude--check-launcher)
+  (require 'eat)
+  (sw-claude--kill-stale-buffers)
+  (let* ((dir (file-name-as-directory (file-truename dir)))
+         (instance
+          (or instance
+              (let ((taken (mapcar #'sw-claude--instance-name
+                                   (sw-claude--buffers-in dir))))
+                (if (or taken ask-instance)
+                    (sw-claude--read-instance dir taken)
+                  "default"))))
+         (name (sw-claude--buffer-name dir instance))
+         (default-directory dir))
+    (when (get-buffer-process name)
+      (user-error "%s runs already" name))
+    (let ((buffer (get-buffer-create name)))
+      (when-let* ((display)
+                  (window (sw-claude-display-buffer-full-frame buffer)))
+        (select-window window))
+      ;; The buffer outlives its launcher, so that what the launcher
+      ;; said is kept, see `sw-claude--session-ended'.  No adaptive
+      ;; read buffering, it makes the TUI flicker while Claude works
+      (let ((eat-kill-buffer-on-exit nil)
+            (process-adaptive-read-buffering nil)
+            (process-environment
+             (append (list (concat "CLAUDE_BUFFER_NAME=" name)
+                           (format "CLAUDE_AIRLOCK_TMUX=%d" (if tmux 1 0)))
+                     process-environment)))
+        (apply #'eat-make (substring name 1 -1)
+               sw-claude-airlock-script nil switches))
+      (with-current-buffer buffer
+        (sw-claude--setup-session tmux))
+      buffer)))
+
+(defun sw-claude ()
+  "Start a Claude session in the project of this buffer.
+Named when the project has one already."
+  (interactive)
+  (sw-claude--start (sw-claude--session-dir)))
+
+(defun sw-claude-in-directory (dir)
+  "Start a Claude session in DIR."
+  (interactive "DStart Claude in: ")
+  (sw-claude--start dir))
+
+(defun sw-claude-new-instance ()
+  "Start a Claude session in the project of this buffer, named first."
+  (interactive)
+  (sw-claude--start (sw-claude--session-dir) :ask-instance t))
+
+(defun sw-claude-continue ()
+  "Start a Claude session that goes on with the last of this project."
+  (interactive)
+  (sw-claude--start (sw-claude--session-dir) :switches '("--continue")))
+
+(defun sw-claude-resume ()
+  "Start a Claude session that resumes one of this project, picked in it."
+  (interactive)
+  (sw-claude--start (sw-claude--session-dir) :switches '("--resume")))
+
+(defun sw-claude--session-buffer ()
+  "Return the buffer of the Claude session the current buffer works with.
+That of its project, picked when it has several: its Claude buffers
+and its sessions in tmux that no buffer shows are offered together,
+each said to be in tmux or not, and one in tmux that is picked is
+attached in a new buffer.  So is the one session of the project when
+it has no buffer.  A project with none works with a session of
+another, picked once, then remembered for as long as it runs.  Nil
+when none runs."
+  (let* ((dir (sw-claude--session-dir))
+         (choices (sw-claude--choices (sw-claude--buffers-in dir)
+                                      (sw-claude--detached-sessions dir)
+                                      t)))
+    (if choices
+        (sw-claude--chosen-buffer
+         (sw-claude--choose (format "Claude session of %s: "
+                                    (abbreviate-file-name dir))
+                            choices))
+      (let ((remembered (gethash dir sw-claude--elsewhere)))
+        (if (and (buffer-live-p remembered) (get-buffer-process remembered))
+            remembered
+          (remhash dir sw-claude--elsewhere)
+          (when-let* ((choice
+                       (sw-claude--choose
+                        (format "No Claude session in %s, use: "
+                                (abbreviate-file-name dir))
+                        (sw-claude--choices (sw-claude--all-buffers)
+                                            (sw-claude--detached-sessions))
+                        t))
+                      (buffer (sw-claude--chosen-buffer choice)))
+            (puthash dir buffer sw-claude--elsewhere)
+            buffer))))))
+
+(defun sw-claude-toggle ()
+  "Show or hide the window of a Claude session of this project.
+Shown in the whole frame when it would be the only window, and
+selected."
+  (interactive)
+  (if-let* ((buffer (sw-claude--session-buffer)))
+      (if-let* ((window (get-buffer-window buffer)))
+          (if (eq window (frame-root-window (window-frame window)))
+              (switch-to-prev-buffer window)
+            (delete-window window))
+        (when-let* ((window (sw-claude-display-buffer-full-frame buffer)))
+          (select-window window)))
+    (sw-claude--not-running)))
+
+(defun sw-claude-kill ()
+  "End a Claude session of this project, see `sw-claude--end-session'.
+Asked again of a session told to end before, it is forced."
+  (interactive)
+  (if-let* ((buffer (sw-claude--session-buffer)))
+      (when (yes-or-no-p (format "End %s? " (buffer-name buffer)))
+        (kill-buffer buffer))
+    (sw-claude--not-running)))
+
+;;; Sending to a session
+
+(defun sw-claude--file-reference (file &optional lines)
+  "Return the @ reference of FILE, at LINES when non-nil.
+The path is the true one on the host, as the sandbox mounts the
+project where the host has it, which also holds for a session that
+runs in a worktree of the project."
+  (concat "@" (file-local-name (file-truename file))
+          (and lines (concat ":" lines))))
+
+(defun sw-claude--send (text &optional switch)
+  "Send TEXT to a Claude session of this project, then Enter.
+TEXT goes as a paste, so that its line breaks do not each send a
+line, which takes a session that is up: one in tmux that is still
+starting, or was just attached, is refused.  SWITCH non-nil selects
+the window of the session, else it is shown."
+  (if-let* ((buffer (sw-claude--session-buffer)))
+      (with-current-buffer buffer
+        (unless (bound-and-true-p eat-terminal)
+          (user-error "The session of %s is over" (buffer-name)))
+        ;; Until the launcher is the tmux client, what is sent goes as
+        ;; typed input, a line break as Enter
+        (when (and sw-claude--tmux-expected
+                   (not (sw-claude--tmux-socket-of buffer)))
+          (display-buffer buffer)
+          (user-error "%s is starting, send again once it is up"
+                      (buffer-name)))
+        (sw-eat--follow-cursor)
+        (eat-term-send-string-as-yank eat-terminal (list text))
+        ;; The paste is taken before Enter comes
+        (sit-for 0.1)
+        (sw-eat--send "\r")
+        (if switch
+            (pop-to-buffer buffer)
+          (display-buffer buffer)))
+    (sw-claude--not-running)))
+
+(defun sw-claude--with-instructions (instructions text)
+  "Return TEXT, after INSTRUCTIONS when they are not nil."
+  (if instructions
+      (format "%s\n\n%s" instructions text)
+    text))
+
+(defun sw-claude-send-region (&optional arg)
+  "Send the region to a Claude session of this project, else the buffer.
+A buffer of more than `sw-claude-large-buffer-threshold' characters
+asks first.  With a prefix ARG instructions are read, to go ahead of
+the text, with two the window of the session is selected too."
+  (interactive "P")
+  (let* ((text (cond ((use-region-p)
+                      (buffer-substring-no-properties (region-beginning)
+                                                      (region-end)))
+                     ((or (<= (buffer-size) sw-claude-large-buffer-threshold)
+                          (yes-or-no-p "The buffer is large, send it all? "))
+                      (buffer-substring-no-properties (point-min) (point-max)))
+                     (t (user-error "Nothing sent"))))
+         (instructions (when arg (read-string "Instructions for Claude: "))))
+    (sw-claude--send (sw-claude--with-instructions instructions text)
+                     (equal arg '(16)))))
+
+(defun sw-claude-send-command (command &optional switch)
+  "Send COMMAND to a Claude session of this project.
+With a prefix argument SWITCH, the window of the session is selected."
+  (interactive (list (read-string "Claude command: " nil
+                                  'sw-claude--command-history)
+                     current-prefix-arg))
+  (sw-claude--send command switch))
+
+(defun sw-claude-send-command-with-context (command &optional switch)
+  "Send COMMAND to a Claude session of this project, with where point is.
+The file of this buffer and the line at point follow it, the lines of
+the region when it is active.  With a prefix argument SWITCH, the
+window of the session is selected."
+  (interactive (list (read-string "Claude command: " nil
+                                  'sw-claude--command-history)
+                     current-prefix-arg))
+  (sw-claude--send
+   (if buffer-file-name
+       (format "%s\n%s" command
+               (sw-claude--file-reference
+                buffer-file-name
+                (if (use-region-p)
+                    (format "%d-%d"
+                            (line-number-at-pos (region-beginning) t)
+                            (line-number-at-pos (region-end) t))
+                  (number-to-string (line-number-at-pos nil t)))))
+     command)
+   switch))
+
+(defun sw-claude-send-buffer-file (&optional arg)
+  "Send the file of this buffer to a Claude session of this project.
+With a prefix ARG instructions are read, to go ahead of it, with two
+the window of the session is selected too."
+  (interactive "P")
+  (let ((file (or buffer-file-name
+                  (user-error "This buffer visits no file")))
+        (instructions (when arg (read-string "Instructions for Claude: "))))
+    (sw-claude--send (sw-claude--with-instructions
+                      instructions (sw-claude--file-reference file))
+                     (equal arg '(16)))))
+
+(defun sw-claude-cycle-mode ()
+  "Cycle the permission mode of a Claude session of this project.
+Shift+Tab, as Claude Code's own UI takes it, and the session is shown
+to see which mode it is in.  Line mode has `/mode' instead."
+  (interactive)
+  (if-let* ((buffer (sw-claude--session-buffer)))
+      (progn
+        (with-current-buffer buffer
+          (sw-eat--send "\e[Z"))
+        (display-buffer buffer))
+    (sw-claude--not-running)))
+
+;;; The sandbox shell and sessions with options
 
 (defun sw-claude-shell ()
   "Open bash in the sandbox of the current project.
@@ -747,10 +1175,6 @@ or a list of them, or with a symbol for what is asked for next.")
                  (directory-file-name (expand-file-name dir)))
                (nreverse dirs) ":")))
 
-(declare-function claude-code--start "claude-code"
-                  (arg extra-switches
-                       &optional force-prompt force-switch-to-buffer))
-
 (defun sw-claude-with-options (options)
   "Start Claude with OPTIONS, names of `sw-claude-session-options'.
 They hold for this one session: directories mounted next to the
@@ -762,7 +1186,6 @@ closed unless asked for.  What every session should get belongs in
    (list (completing-read-multiple
           "Session options (comma separated): "
           sw-claude-session-options nil t)))
-  (require 'claude-code)
   (let ((tmux sw-claude-tmux) env switches)
     (dolist (option sw-claude-session-options)
       (when (member (car option) options)
@@ -798,31 +1221,24 @@ closed unless asked for.  What every session should get belongs in
           (settings
            (dolist (setting (ensure-list settings))
              (push setting env))))))
-    ;; Bound, not in ENV: the setting `sw-claude--tmux-process-environment'
-    ;; gives comes ahead of these
-    (let ((sw-claude-tmux tmux)
-          (process-environment
+    ;; The setting of tmux `sw-claude--start' gives comes ahead of these
+    (let ((process-environment
            (append (nreverse env) process-environment)))
-      (claude-code--start nil switches))))
+      (sw-claude--start (sw-claude--session-dir)
+                        :switches switches :tmux tmux))))
 
 ;;; Sessions in tmux without a buffer
 
-(declare-function claude-code--buffer-name "claude-code"
-                  (&optional instance-name))
-
 (defun sw-claude--attach-instance (session)
-  "Return the claude-code instance name to attach SESSION under.
+  "Return the instance name to attach SESSION under.
 That of the buffer it started in, as long as no running buffer of its
 project has it, else its name in tmux, numbered when that is taken."
   (let* ((name (sw-claude--tmux-session-name session))
          (started (sw-claude--tmux-session-buffer-name session))
          (running (seq-filter #'get-buffer-process
-                              (claude-code--find-claude-buffers-for-directory
+                              (sw-claude--buffers-in
                                (sw-claude--tmux-session-project session))))
-         (taken (mapcar (lambda (buffer)
-                          (or (sw-claude--instance-of (buffer-name buffer))
-                              "default"))
-                        running)))
+         (taken (mapcar #'sw-claude--instance-name running)))
     (or (seq-find (lambda (instance)
                     (and instance (not (member instance taken))))
                   (list (and started (sw-claude--instance-of started))
@@ -836,31 +1252,19 @@ project has it, else its name in tmux, numbered when that is taken."
 Return that buffer, shown and selected when DISPLAY is non-nil.  It
 runs `claude-airlock --attach', and is a session buffer as any:
 killing it ends the session, `sw-claude-detach' leaves it running."
-  (require 'claude-code)
-  (let ((instance (sw-claude--attach-instance session))
-        (sw-claude-tmux t)
-        ;; --attach takes the name of the session alone
-        (claude-code-program-switches nil)
-        (claude-code--auto-mode-enabled nil)
-        (claude-code-display-window-fn (if display
-                                           claude-code-display-window-fn
-                                         #'ignore)))
-    ;; No file: claude-code takes the project of `default-directory'
-    (with-temp-buffer
-      (setq default-directory
-            (file-name-as-directory (sw-claude--tmux-session-project session)))
-      (cl-letf (((symbol-function 'claude-code--prompt-for-instance-name)
-                 (lambda (&rest _) instance)))
-        (claude-code--start
-         nil (list "--attach" (sw-claude--tmux-session-name session))
-         nil display))
-      (get-buffer (claude-code--buffer-name instance)))))
+  (sw-claude--start (sw-claude--tmux-session-project session)
+                    ;; --attach takes the name of the session alone
+                    :switches (list "--attach"
+                                    (sw-claude--tmux-session-name session))
+                    :instance (sw-claude--attach-instance session)
+                    :tmux t
+                    :display display))
 
-(defun sw-claude--choose (prompt choices)
+(defun sw-claude--choose (prompt choices &optional always-ask)
   "Return the value of one of CHOICES, (LABEL . VALUE) pairs, read with PROMPT.
-The only one without asking, nil when there are none.  Offered in
-their order."
-  (if (cdr choices)
+The only one without asking unless ALWAYS-ASK is non-nil, nil when
+there are none.  Offered in their order."
+  (if (and choices (or always-ask (cdr choices)))
       (let ((table (lambda (string pred action)
                      (if (eq action 'metadata)
                          '(metadata (display-sort-function . identity)
@@ -888,38 +1292,18 @@ DISPLAY non-nil shows and selects the buffer of a session attached."
       (sw-claude--attach choice display)
     choice))
 
-(defun sw-claude--get-or-prompt-advice (orig-fn)
-  "Around advice for `claude-code--get-or-prompt-for-buffer'.
-When the project has several sessions, its Claude buffers and those in
-tmux that no buffer shows are offered together, each said to be in
-tmux or not, and one in tmux that is picked is attached in a new
-buffer.  So is the one session of the project when it has no buffer.
-ORIG-FN chooses when the project has no session."
-  (let* ((dir (claude-code--directory))
-         (choices (sw-claude--choices
-                   (claude-code--find-claude-buffers-for-directory dir)
-                   (sw-claude--detached-sessions dir)
-                   t)))
-    (if choices
-        (sw-claude--chosen-buffer
-         (sw-claude--choose (format "Claude session of %s: "
-                                    (abbreviate-file-name dir))
-                            choices))
-      (funcall orig-fn))))
-
 (defun sw-claude-select-session ()
   "Switch to a Claude session of any project.
 Its buffer, or a new one attached to a session in tmux that no buffer
 here shows: one detached from, or started elsewhere.  Each is said to
 be in tmux or not."
   (interactive)
-  (require 'claude-code)
   (if-let* ((choice (sw-claude--choose
                      "Claude session: "
-                     (sw-claude--choices (claude-code--find-all-claude-buffers)
+                     (sw-claude--choices (sw-claude--all-buffers)
                                          (sw-claude--detached-sessions)))))
       (pop-to-buffer (sw-claude--chosen-buffer choice t))
-    (claude-code--show-not-running-message)))
+    (sw-claude--not-running)))
 
 (defun sw-claude-attach ()
   "Attach a Claude session in tmux that no buffer here shows.
@@ -1026,34 +1410,12 @@ padding, margins and bogus line breaks."
         (sw-claude--reflow text)
       text)))
 
-(defvar eat-enable-alternative-display)
-
-(defun sw-claude--setup-eat-buffer ()
-  "Tweak eat settings in claude-code buffers.
-Strip trailing whitespace from copies, and keep the mouse wheel
-scrolling the Emacs window: when Claude enables mouse tracking,
-eat would otherwise forward wheel events to the TUI, making
-scrollback appear stuck.  And keep what scrolls off in the buffer
-when the session runs in tmux, which draws on the alternate
-screen, where eat keeps no scrollback."
-  (when (string-prefix-p "*claude:" (buffer-name))
-    (setq-local filter-buffer-substring-function
-                #'sw-claude--filter-substring)
-    (setq-local eat-enable-mouse nil)
-    ;; Obsolete since eat 0.9, without a replacement, and still read
-    ;; each time a program asks for the alternate screen
-    (with-suppressed-warnings ((obsolete eat-enable-alternative-display))
-      (setq-local eat-enable-alternative-display nil))))
-
-(add-hook 'eat-mode-hook #'sw-claude--setup-eat-buffer)
-
 ;; Same trick as claude-airlock: keep Claude's TUI off the
 ;; alternate screen so eat scrollback works when running `claude'
 ;; from a plain eat shell.  Inherited by every Emacs subprocess,
 ;; harmless outside Claude.
 (setenv "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN" "1")
 
-(defvar eat-terminal)
 (declare-function eat-term-end "eat" (terminal))
 
 (defun sw-claude--scrolled-back-p (win)
@@ -1073,7 +1435,7 @@ scrolled back, put point and the window start back where the user
 left them.  Typing resumes following, eat forces a scroll sync
 when it sends input."
   (if (not (and (buffer-live-p buffer)
-                (string-prefix-p "*claude:" (buffer-name buffer))))
+                (sw-claude--buffer-p buffer)))
       (funcall orig-fn buffer)
     (with-current-buffer buffer
       (let* ((win (get-buffer-window buffer))
@@ -1323,72 +1685,6 @@ identity when the sandbox committed with another one, see
                            (lambda ()
                              (sw-claude--fix-commit-identity before)
                              (sw-claude--resign-commits))))))
-
-;; Required dependency for claude-code
-(use-package inheritenv
-  :ensure (:host github :repo "purcell/inheritenv")
-  :demand t)
-
-;; Claude Code (sandboxed via Docker)
-(use-package claude-code
-  :ensure (:host github :repo "stevemolitor/claude-code.el")
-  :when (and (executable-find "docker")
-             (file-executable-p sw-claude-airlock-script))
-  :after inheritenv
-  :init
-  ;; No --dangerously-skip-permissions: the launcher gives it unless
-  ;; CLAUDE_AIRLOCK_ASK=1, and one given here would override that
-  (setq claude-code-program sw-claude-airlock-script
-        claude-code-terminal-backend 'eat
-        claude-code-notification-function #'sw-claude-notify
-        claude-code-toggle-auto-select t
-        claude-code-display-window-fn
-        #'sw-claude-display-buffer-full-frame)
-
-  ;; Custom toggle that uses full frame display
-  ;; Defined in :init so the command exists before the package is loaded
-  (defun sw-claude-code-toggle ()
-    "Show or hide the Claude window in full frame."
-    (interactive)
-    (require 'claude-code)
-    (let ((claude-code-buffer (claude-code--get-or-prompt-for-buffer)))
-      (if claude-code-buffer
-          (if (get-buffer-window claude-code-buffer)
-              (delete-window (get-buffer-window claude-code-buffer))
-            (let ((window (sw-claude-display-buffer-full-frame claude-code-buffer)))
-              (set-window-parameter window 'no-delete-other-windows
-                                    claude-code-no-delete-other-windows)
-              (when claude-code-toggle-auto-select
-                (select-window window))))
-        (claude-code--show-not-running-message))))
-
-  :config
-  (advice-add 'claude-code-toggle :override #'sw-claude-code-toggle)
-  (advice-add 'claude-code--get-or-prompt-for-buffer
-              :around #'sw-claude--get-or-prompt-advice)
-  (add-hook 'claude-code-process-environment-functions
-            #'sw-claude--tmux-process-environment)
-  (add-hook 'claude-code-start-hook #'sw-claude--watch-claude-session)
-  (advice-add 'claude-code--kill-buffer
-              :around #'sw-claude--kill-buffer-advice)
-
-  (defun sw-claude-start-advice (orig-fn &rest args)
-    "Advice around `claude-code--start'.
-Kill stale Claude buffers, then run with `eat-kill-buffer-on-exit'
-disabled so eat does not kill the buffer if the process exits
-during the startup delay."
-    (dolist (buf (buffer-list))
-      (when (and (string-prefix-p "*claude:" (buffer-name buf))
-                 (not (get-buffer-process buf)))
-        (kill-buffer buf)))
-    ;; Declared here too, use-package evaluates :config outside the
-    ;; scope of the file level declaration. Without it the binding is
-    ;; lexical and eat fails to load under it.
-    (defvar eat-kill-buffer-on-exit)
-    (let ((eat-kill-buffer-on-exit nil))
-      (apply orig-fn args)))
-
-  (advice-add 'claude-code--start :around #'sw-claude-start-advice))
 
 (provide 'sw-claude)
 ;;; sw-claude.el ends here

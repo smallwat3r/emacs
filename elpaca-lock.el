@@ -37,11 +37,6 @@
                              "LICENSE" "README*" "*-pkg.el"))
                   :source "elpaca-menu-lock-file" :id cargo :type git :protocol https :inherit t
                   :depth treeless :ref "7f8466063381eed05d4e222ce822b1dd44e3bf17"))
- (claude-code :source "elpaca-menu-lock-file" :recipe
-              (:package "claude-code" :fetcher github :repo "stevemolitor/claude-code.el" :files
-                        (:defaults (:exclude "install-deps.el")) :source "elpaca-menu-lock-file" :id
-                        claude-code :host github :wait t :type git :protocol https :inherit t :depth
-                        treeless :ref "03199df8b3a1e9cd4857f0851f7a912ba524aff3"))
  (compat :source "elpaca-menu-lock-file" :recipe
          (:package "compat" :repo ("https://github.com/emacs-compat/compat" . "compat") :files
                    ("*" (:exclude ".git")) :source "elpaca-menu-lock-file" :id compat :wait t :type
@@ -334,16 +329,6 @@
                                "LICENSE" "README*" "*-pkg.el"))
                     :source "elpaca-menu-lock-file" :id hl-todo :type git :protocol https :inherit t
                     :depth treeless :ref "d25aa5a2e78f70331de2b3455d8ef85bd945356b"))
- (inheritenv :source "elpaca-menu-lock-file" :recipe
-             (:package "inheritenv" :fetcher github :repo "purcell/inheritenv" :files
-                       ("*.el" "*.el.in" "dir" "*.info" "*.texi" "*.texinfo" "doc/dir" "doc/*.info"
-                        "doc/*.texi" "doc/*.texinfo" "lisp/*.el" "docs/dir" "docs/*.info"
-                        "docs/*.texi" "docs/*.texinfo"
-                        (:exclude ".dir-locals.el" "test.el" "tests.el" "*-test.el" "*-tests.el"
-                                  "LICENSE" "README*" "*-pkg.el"))
-                       :source "elpaca-menu-lock-file" :id inheritenv :host github :wait t :type git
-                       :protocol https :inherit t :depth treeless :ref
-                       "b9e67cc20c069539698a9ac54d0e6cc11e616c6f"))
  (llama :source "elpaca-menu-lock-file" :recipe
         (:package "llama" :fetcher github :repo "tarsius/llama" :files ("llama.el" ".dir-locals.el")
                   :source "elpaca-menu-lock-file" :id llama :type git :protocol https :inherit t

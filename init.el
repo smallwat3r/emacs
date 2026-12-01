@@ -150,7 +150,7 @@
 ;; since some packages (e.g. hl-todo) now require compat >= 31.0
 (use-package compat :ensure (:wait t))
 
-;; Transient needs to be updated before magit/claude-code load
+;; Transient needs to be updated before magit loads
 (use-package transient :ensure (:wait t))
 
 ;;; Load modules

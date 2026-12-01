@@ -344,24 +344,22 @@ DEF is a command or nil (prefix-only label)."
 
     ;; AI/LSP
     ("r"   nil "AI/LSP")
-    ("r c" claude-code "Claude chat")
+    ("r c" sw-claude "Claude chat")
     ("r a" sw-claude-with-options "Claude with options")
-    ("r C" claude-code-continue "Claude continue")
-    ("r R" claude-code-resume "Claude resume")
-    ("r n" claude-code-new-instance "New instance")
-    ("r d" claude-code-start-in-directory
-     "Start in directory")
+    ("r C" sw-claude-continue "Claude continue")
+    ("r R" sw-claude-resume "Claude resume")
+    ("r n" sw-claude-new-instance "New instance")
+    ("r d" sw-claude-in-directory "Start in directory")
     ("r s" sw-claude-select-session "Switch session")
-    ("r t" sw-claude-code-toggle "Toggle Claude")
-    ("r r" claude-code-send-region "Send region")
-    ("r p" claude-code-send-command "Send command")
-    ("r x" claude-code-send-command-with-context
+    ("r t" sw-claude-toggle "Toggle Claude")
+    ("r r" sw-claude-send-region "Send region")
+    ("r p" sw-claude-send-command "Send command")
+    ("r x" sw-claude-send-command-with-context
      "Send with context")
-    ("r b" claude-code-send-buffer-file
+    ("r b" sw-claude-send-buffer-file
      "Send buffer file")
-    ("r m" claude-code-cycle-mode "Cycle mode")
-    ("r M" claude-code-transient "Transient menu")
-    ("r k" claude-code-kill "Kill session")
+    ("r m" sw-claude-cycle-mode "Cycle mode")
+    ("r k" sw-claude-kill "End session")
     ("r g" sw-claude-commit "Build commits")
     ("r l" sw-claude-trace-menu "Trace sessions")
     ("r f" sw-claude-trace-follow "Follow sessions")
