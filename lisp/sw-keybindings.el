@@ -346,6 +346,7 @@ DEF is a command or nil (prefix-only label)."
     ("r"   nil "AI/LSP")
     ("r c" sw-claude "Claude chat")
     ("r a" sw-claude-with-options "Claude with options")
+    ("r W" sw-claude-worktree "Claude in a worktree")
     ("r C" sw-claude-continue "Claude continue")
     ("r R" sw-claude-resume "Claude resume")
     ("r n" sw-claude-new-instance "New instance")

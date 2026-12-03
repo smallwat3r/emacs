@@ -1200,11 +1200,8 @@ closed unless asked for.  What every session should get belongs in
                          (sw-claude--read-dirs "Read-only directory: "))
                  env))
           ('worktree
-           (let ((name (read-string "Worktree name (empty for any): ")))
-             (setq switches
-                   (if (string-empty-p name)
-                       '("--worktree")
-                     (list "--worktree" name)))))
+           (setq switches (sw-claude--worktree-switches
+                           (sw-claude--read-worktree))))
           ;; Empty leaves the choice to Claude Code
           ('model
            (push (concat "CLAUDE_AIRLOCK_MODEL="
@@ -1226,6 +1223,41 @@ closed unless asked for.  What every session should get belongs in
            (append (nreverse env) process-environment)))
       (sw-claude--start (sw-claude--session-dir)
                         :switches switches :tmux tmux))))
+
+;;; Sessions in a worktree
+
+(defun sw-claude--read-worktree ()
+  "Read the name of a worktree for a session, empty for one Claude names."
+  (string-trim (read-string "Worktree name (empty for any): ")))
+
+(defun sw-claude--worktree-switches (name)
+  "Return the switches of the launcher for a session in worktree NAME.
+An empty NAME leaves the name of the worktree to Claude Code."
+  (if (string-empty-p name)
+      '("--worktree")
+    (list "--worktree" name)))
+
+(defun sw-claude-worktree (name)
+  "Start a Claude session of this project in a git worktree of its own.
+Claude Code makes the worktree, NAME, on a branch of its own, so that
+the work stays off the branch checked out here.  The session is named
+after NAME, unless a session of the project has that name already or
+it takes a : or a *, the name of the session is then read.  An empty
+NAME leaves the name of the worktree to Claude Code, and the name of
+the session is read too."
+  (interactive (list (sw-claude--read-worktree)))
+  (let* ((dir (sw-claude--session-dir))
+         (taken (mapcar #'sw-claude--instance-name
+                        (sw-claude--buffers-in dir)))
+         (instance (unless (or (string-empty-p name)
+                               (string-match-p "[:*]" name)
+                               (member name taken))
+                     name)))
+    ;; Never "default", which reads as the session of the checkout here
+    (sw-claude--start dir
+                      :switches (sw-claude--worktree-switches name)
+                      :instance instance
+                      :ask-instance (null instance))))
 
 ;;; Sessions in tmux without a buffer
 
@@ -1348,6 +1380,7 @@ buffer, or one of the Claude buffers in tmux."
   "The Claude sandbox: its sessions, its image and its egress filter."
   [["Sessions"
     ("o" "Start with options" sw-claude-with-options)
+    ("w" "Start in a worktree" sw-claude-worktree)
     ("A" "Attach a session in tmux" sw-claude-attach)
     ("D" "Detach from tmux" sw-claude-detach)
     ("s" "Shell in the sandbox" sw-claude-shell)
