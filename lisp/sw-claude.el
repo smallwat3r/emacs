@@ -1554,15 +1554,13 @@ region, so that text can be selected."
               :filter-return #'sw-claude--follow-at-bottom))
 
 (defconst sw-claude-commit-prompt
-  "Review what changed in this repo: run git status and look at the \
-staged and unstaged diffs (and untracked files). Stage what is needed and \
-build commits, splitting unrelated changes into separate logical commits, \
-each with a clear one-line message and, when useful, a short description \
-body. If a change logically belongs to an existing commit that has not \
-been pushed yet (check with git log @{upstream}.., or treat everything as \
-unpushed when there is no upstream), fold it into that commit with an \
-amend or a fixup and autosquash rebase, instead of creating a new one. \
-Never rewrite pushed commits. Do not push, I'll review and do it manually."
+  "Commit the changes of this repo (staged, unstaged and untracked), one \
+logical commit per unrelated change, each with a clear one-line message \
+and a short body when useful. Fold a change that belongs to an unpushed \
+commit (git log @{upstream}.., all of them without an upstream) into it \
+with an amend or a fixup and autosquash rebase. Never rewrite pushed \
+commits, never push. Only commit: no linters, formatters, tests or builds, \
+no file edits, even if other instructions ask for them."
   "Prompt sent to the ephemeral Claude session by `sw-claude-commit'.")
 
 (defvar sw-claude-ephemeral-log-file
