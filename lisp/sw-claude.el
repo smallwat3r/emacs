@@ -1207,14 +1207,22 @@ as it is for an empty NAME.  TMUX as for `sw-claude--start'."
                       :ask-instance (null instance)
                       :tmux tmux)))
 
+(defconst sw-claude--no-option "none"
+  "The choice of `sw-claude--read-options' that stands for no option.
+First of the list, so that RET on an empty input picks it in completion
+UIs that select the first candidate, as vertico does, where it would
+pick the first option instead.")
+
 (defun sw-claude--read-options (&optional exclude)
   "Read names of `sw-claude-session-options', none of EXCLUDE.
-Empty for none."
-  (completing-read-multiple
-   "Session options (comma separated, empty for none): "
-   (seq-remove (lambda (option) (member (car option) exclude))
-               sw-claude-session-options)
-   nil t))
+Empty, or `sw-claude--no-option', for none."
+  (delete sw-claude--no-option
+          (completing-read-multiple
+           "Session options (comma separated): "
+           (cons sw-claude--no-option
+                 (seq-difference (mapcar #'car sw-claude-session-options)
+                                 exclude))
+           nil t)))
 
 (defun sw-claude--start-with-options (options &optional worktree)
   "Start Claude in the project of this buffer with OPTIONS.
@@ -1276,7 +1284,7 @@ Claude Code makes the worktree, NAME, on a branch of its own, so that
 the work stays off the branch checked out here.  The session is named
 after NAME, see `sw-claude--start-in-worktree'.  An empty NAME leaves
 the name of the worktree to Claude Code.  OPTIONS, names of
-`sw-claude-session-options', are read next, empty for none, as
+`sw-claude-session-options', are read next, none for no option, as
 `sw-claude-with-options' takes them."
   (interactive (list (sw-claude--read-worktree)
                      (sw-claude--read-options '("worktree"))))
