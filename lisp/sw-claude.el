@@ -1569,84 +1569,108 @@ Never rewrite pushed commits. Do not push, I'll review and do it manually."
   (expand-file-name "~/.local/state/claude/ephemeral.log")
   "File where every `sw-claude-ephemeral' run is appended.")
 
-(defun sw-claude--ephemeral-filter (proc string)
-  "Append STRING, the output of PROC, to its buffer as plain lines.
-The output comes through a pty: colours are applied, other terminal
-control sequences (the cursor shown again on exit) and the carriage
-returns of its line ends are dropped.  A sequence split between two
-chunks is held back by `ansi-color-apply' until the rest comes."
-  (let ((buffer (process-buffer proc)))
-    (when (buffer-live-p buffer)
-      (with-current-buffer buffer
-        (save-excursion
-          (goto-char (point-max))
-          (insert (ansi-color-apply (string-replace "\r" "" string))))))))
+(define-derived-mode sw-claude-ephemeral-mode sw-claude-output-mode
+  "Claude-Ephemeral"
+  "Major mode for the line mode of an ephemeral Claude run.
+The lines are those of a chat of the launcher, prose as long as it
+is, so they wrap.  A run is not started again from here, it could
+commit twice: \\[quit-window] leaves."
+  (setq truncate-lines nil
+        word-wrap t)
+  (setq-local revert-buffer-function
+              (lambda (&rest _)
+                (user-error "Run the command of this buffer again instead"))))
+
+(defun sw-claude--line-mode-input (prompt)
+  "Return PROMPT as the lines line mode reads it from, one prompt.
+Line mode sends each line it reads as a prompt of its own, a line
+ending with a backslash takes the next one with it.  A prompt that
+starts with ! would be run as a command instead, it is refused."
+  (when (string-match-p "\\`[[:space:]]*!" prompt)
+    (error "Line mode would run this prompt as a command: %s" prompt))
+  (concat (string-join (split-string prompt "\n") "\\\n") "\n"))
 
 (defun sw-claude-ephemeral (name prompt &optional model on-success)
-  "Run PROMPT in an ephemeral headless sandboxed Claude session.
-Launches a one-shot claude -p in a fresh Docker container that is
-removed when it exits.  Output goes silently into a *claude-NAME*
-buffer (holding the last run) and is appended on exit to
-`sw-claude-ephemeral-log-file'.  Notifies when the run finishes.
-MODEL, when non-nil, is passed to claude --model (an alias like
-\"sonnet\" or a full model ID); otherwise the default model is used.
-ON-SUCCESS, when non-nil, is called with no arguments after a
+  "Run PROMPT in an ephemeral sandboxed Claude session.
+Launches the launcher's line mode in a fresh Docker container that is
+removed when it exits, PROMPT on its input then the end of it: line
+mode leaves once Claude has done with it.  What the session does, its
+tool calls, its network and its replies, is followed in a *claude-NAME*
+buffer (holding the last run), shown without being selected, and
+appended on exit to `sw-claude-ephemeral-log-file'.  Notifies when the
+run finishes.  MODEL, when non-nil, is passed to claude --model (an
+alias like \"sonnet\" or a full model ID), otherwise the default model
+is used.  ON-SUCCESS, when non-nil, is called with no arguments after a
 successful run, with `default-directory' set to the run directory."
   (let* ((default-directory (sw-claude--project-dir))
          (dir default-directory)
          (bufname (format "*claude-%s*" name))
          (buffer (get-buffer-create bufname))
+         (input (sw-claude--line-mode-input prompt))
          ;; Unique instance name so the container never collides with an
          ;; interactive session's claude-{project} container.  Never in
          ;; tmux: a one-shot run in the background, whose window would
-         ;; wait for an Enter nobody presses
+         ;; wait for an Enter nobody presses.  Colours although the
+         ;; output is a pipe
          (process-environment
           (append (list (format "CLAUDE_BUFFER_NAME=*claude:%s-%x*"
                                 name (random #x10000))
-                        "CLAUDE_AIRLOCK_TMUX=0")
+                        "CLAUDE_AIRLOCK_TMUX=0"
+                        "FORCE_COLOR=1")
                   process-environment)))
+    (when (get-buffer-process buffer)
+      (user-error "claude-%s is still running, see %s" name bufname))
     (with-current-buffer buffer
-      (erase-buffer)
-      ;; Nothing left over from a sequence the last run cut short
-      (setq-local ansi-color-context nil)
-      (insert (format "=== %s | %s | %s\n"
-                      (format-time-string "%F %T") name default-directory)))
-    (make-process
-     :name (format "claude-%s" name)
-     :buffer buffer
-     ;; A pty, the launcher then gives the container a TTY as in an
-     ;; interactive session
-     :connection-type 'pty
-     :filter #'sw-claude--ephemeral-filter
-     :command (append (list sw-claude-airlock-script
-                            "--dangerously-skip-permissions")
-                      (when model (list "--model" model))
-                      (list "-p" prompt))
-     :sentinel (lambda (proc _event)
-                 (when (memq (process-status proc) '(exit signal))
-                   (let ((ok (zerop (process-exit-status proc))))
-                     (when (buffer-live-p buffer)
-                       (with-current-buffer buffer
-                         (goto-char (point-max))
-                         (when-let* ((report (sw-claude--launcher-report)))
-                           (sw-claude--show-report bufname report))
-                         (goto-char (point-max))
-                         (insert (format "=== exit %d\n\n"
-                                         (process-exit-status proc)))
-                         (make-directory
-                          (file-name-directory sw-claude-ephemeral-log-file) t)
-                         (write-region (point-min) (point-max)
-                                       sw-claude-ephemeral-log-file
-                                       t 'silent)))
-                     (sw-claude-notify
-                      (format "Claude %s" name)
-                      (if ok "Done" (format "Failed, see %s" bufname)))
-                     (message "claude-%s %s, output in %s"
-                              name (if ok "done" "failed") bufname)
-                     (when (and ok on-success)
-                       (let ((default-directory dir))
-                         (funcall on-success)))))))
-    (message "claude-%s running in the background..." name)))
+      (sw-claude-ephemeral-mode)
+      (setq sw-claude--output-follow t)
+      (let ((inhibit-read-only t))
+        (erase-buffer)
+        (insert (format "=== %s | %s | %s\n"
+                        (format-time-string "%F %T") name default-directory))))
+    (let ((proc
+           (make-process
+            :name (format "claude-%s" name)
+            :buffer buffer
+            ;; Pipes, line mode then reads the prompt as lines that are
+            ;; all there, waits for each turn and writes plain lines
+            :connection-type 'pipe
+            :filter #'sw-claude--output-filter
+            :command (append (list sw-claude-airlock-script "--line-mode"
+                                   "--dangerously-skip-permissions")
+                             (when model (list "--model" model)))
+            :sentinel
+            (lambda (proc _event)
+              (when (memq (process-status proc) '(exit signal))
+                (let ((ok (zerop (process-exit-status proc))))
+                  (when (buffer-live-p buffer)
+                    (with-current-buffer buffer
+                      (when-let* ((report (sw-claude--launcher-report)))
+                        (sw-claude--show-report bufname report)))
+                    (sw-claude--output-filter
+                     proc (format "=== exit %d\n\n" (process-exit-status proc)))
+                    (with-current-buffer buffer
+                      (make-directory
+                       (file-name-directory sw-claude-ephemeral-log-file) t)
+                      (write-region (point-min) (point-max)
+                                    sw-claude-ephemeral-log-file
+                                    t 'silent)))
+                  (sw-claude-notify
+                   (format "Claude %s" name)
+                   (if ok "Done" (format "Failed, see %s" bufname)))
+                  (message "claude-%s %s, output in %s"
+                           name (if ok "done" "failed") bufname)
+                  (when (and ok on-success)
+                    (let ((default-directory dir))
+                      (funcall on-success)))))))))
+      (process-send-string proc input)
+      (process-send-eof proc))
+    ;; Windows that already show the buffer follow the new run too
+    (with-current-buffer buffer
+      (goto-char (point-max))
+      (dolist (window (get-buffer-window-list buffer nil t))
+        (set-window-point window (point-max))))
+    (display-buffer buffer)
+    (message "claude-%s running, following it in %s" name bufname)))
 
 (defun sw-claude--resign-commits ()
   "Re-sign the unpushed commits on the host, where gpg lives.
