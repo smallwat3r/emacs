@@ -1592,8 +1592,10 @@ starts with ! would be run as a command instead, it is refused."
   "Run PROMPT in an ephemeral sandboxed Claude session.
 Launches the launcher's line mode in a fresh Docker container that is
 removed when it exits, PROMPT on its input then the end of it: line
-mode leaves once Claude has done with it.  What the session does, its
-tool calls, its network and its replies, is followed in a *claude-NAME*
+mode leaves once Claude has done with it.  The session is unlisted
+(the launcher's --unlisted): /resume and --continue pass it over, its
+trace is kept as any session's.  What the session does, its tool
+calls, its network and its replies, is followed in a *claude-NAME*
 buffer (holding the last run), shown without being selected, and
 appended on exit to `sw-claude-ephemeral-log-file'.  Notifies when the
 run finishes.  MODEL, when non-nil, is passed to claude --model (an
@@ -1633,7 +1635,9 @@ successful run, with `default-directory' set to the run directory."
             ;; all there, waits for each turn and writes plain lines
             :connection-type 'pipe
             :filter #'sw-claude--output-filter
+            ;; Never offered by /resume or --continue
             :command (append (list sw-claude-airlock-script "--line-mode"
+                                   "--unlisted"
                                    "--dangerously-skip-permissions")
                              (when model (list "--model" model)))
             :sentinel
