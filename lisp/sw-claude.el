@@ -1207,22 +1207,30 @@ as it is for an empty NAME.  TMUX as for `sw-claude--start'."
                       :ask-instance (null instance)
                       :tmux tmux)))
 
-(defconst sw-claude--no-option "none"
+(defconst sw-claude--no-option "- none -"
   "The choice of `sw-claude--read-options' that stands for no option.
-First of the list, so that RET on an empty input picks it in completion
-UIs that select the first candidate, as vertico does, where it would
-pick the first option instead.")
+Always first of the list, so that RET on an empty input picks it in
+completion UIs that select the first candidate, as vertico does, where
+it would pick the first option instead.")
 
 (defun sw-claude--read-options (&optional exclude)
   "Read names of `sw-claude-session-options', none of EXCLUDE.
-Empty, or `sw-claude--no-option', for none."
-  (delete sw-claude--no-option
-          (completing-read-multiple
-           "Session options (comma separated): "
-           (cons sw-claude--no-option
-                 (seq-difference (mapcar #'car sw-claude-session-options)
-                                 exclude))
-           nil t)))
+Empty, or `sw-claude--no-option', for none.  The options keep the
+order they are defined in, with `sw-claude--no-option' on top, never
+sorted by history or name."
+  (let ((choices (cons sw-claude--no-option
+                       (seq-difference
+                        (mapcar #'car sw-claude-session-options)
+                        exclude))))
+    (delete sw-claude--no-option
+            (completing-read-multiple
+             "Session options (comma separated): "
+             (lambda (string pred action)
+               (if (eq action 'metadata)
+                   '(metadata (display-sort-function . identity)
+                              (cycle-sort-function . identity))
+                 (complete-with-action action choices string pred)))
+             nil t))))
 
 (defun sw-claude--start-with-options (options &optional worktree)
   "Start Claude in the project of this buffer with OPTIONS.
