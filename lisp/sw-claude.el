@@ -1528,6 +1528,31 @@ when it sends input."
   (advice-add 'eat--process-output-queue
               :around #'sw-claude--keep-scroll))
 
+(defun sw-claude--follow-at-bottom (windows)
+  "Add to WINDOWS, those eat follows, the Claude windows at the bottom.
+Filter return advice for `eat--synchronize-scroll-windows'.  eat only
+follows a window while its point is on the terminal cursor, and a
+wheel scroll, a click or isearch moves it off, so the window stays
+put, even once back at the bottom, until a key is typed.  A window
+of a Claude buffer that shows the cursor follows again, one scrolled
+up past the prompt stays where it is, as does one with an active
+region, so that text can be selected."
+  (if (not (and (derived-mode-p 'eat-mode)
+                (bound-and-true-p eat-terminal)
+                (sw-claude--buffer-p (current-buffer))
+                (not (region-active-p))))
+      windows
+    (let ((cursor (eat-term-display-cursor eat-terminal)))
+      (append windows
+              (seq-filter (lambda (window)
+                            (and (not (memq window windows))
+                                 (pos-visible-in-window-p cursor window)))
+                          (get-buffer-window-list))))))
+
+(with-eval-after-load 'eat
+  (advice-add 'eat--synchronize-scroll-windows
+              :filter-return #'sw-claude--follow-at-bottom))
+
 (defconst sw-claude-commit-prompt
   "Review what changed in this repo: run git status and look at the \
 staged and unstaged diffs (and untracked files). Stage what is needed and \
