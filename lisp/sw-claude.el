@@ -47,13 +47,13 @@ sandbox shell and `sw-claude-ephemeral' runs never use it."
 
 (defun sw-claude-notify (title message)
   "Display a notification with TITLE and MESSAGE.
-Uses notify-send on Linux, osascript on macOS. The texts reach osascript
-as arguments, never as script source."
+Uses notify-send on Linux, osascript on macOS, without waiting for them.
+The texts reach osascript as arguments, never as script source."
   (cond
    ((and sw-is-linux (executable-find "notify-send"))
-    (call-process "notify-send" nil nil nil title message))
+    (call-process "notify-send" nil 0 nil title message))
    (sw-is-mac
-    (call-process "osascript" nil nil nil
+    (call-process "osascript" nil 0 nil
                   "-e" "on run argv"
                   "-e" "display notification (item 2 of argv) with title (item 1 of argv)"
                   "-e" "end run"
