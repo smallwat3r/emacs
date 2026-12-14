@@ -106,9 +106,9 @@
 (defvar sw-font-size (if sw-is-mac 13 11.5)
   "Default font size in points (may be fractional, e.g. 10.5).")
 
-;; Linux: family and size come from the dotfiles theme (`make theme` there)
-(unless sw-is-mac
-  (load (expand-file-name "~/.config/theme/font.el") t t))
+;; Family and size come from the dotfiles theme (`make theme` there), which
+;; sets the macOS size 4/3 of the Linux one, as macOS points are larger
+(load (expand-file-name "~/.config/theme/font.el") t t)
 
 ;; Set the font as a frame parameter so the first frame is created with
 ;; it, no face exists to touch this early

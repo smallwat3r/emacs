@@ -427,9 +427,9 @@ Uses current file's directory if visiting a file, otherwise home."
 
 (defun sw-terminal-here--pick-terminal ()
   "Return terminal emulator name for this system.
-Uses alacritty on macOS, foot on Linux."
+Uses kitty on macOS, foot on Linux."
   (cond
-   (sw-is-mac "alacritty")
+   (sw-is-mac "kitty")
    (t "foot")))
 
 ;; No shell in between: the directory comes from `default-directory'
@@ -446,7 +446,8 @@ Uses alacritty on macOS, foot on Linux."
 
 (defun sw-ssh-external (host)
   "Open an external terminal and SSH to HOST.
-Sets TERM to xterm-256color on foot for remote compatibility."
+Sets TERM to xterm-256color for remote compatibility, the hosts may not
+know foot or kitty."
   (interactive
    (list (completing-read "SSH target: "
                           (sw-ssh-config-hosts)
@@ -455,8 +456,10 @@ Sets TERM to xterm-256color on foot for remote compatibility."
         (process-environment (cons "INSIDE_EMACS=1" process-environment)))
     (sw-ensure-cli term)
     (apply #'start-process "ssh-external" nil term
-           (append (when (string= term "foot") '("-t" "xterm-256color"))
-                   (list "-e" "ssh" host)))
+           (if (string= term "kitty")
+               ;; kitty runs its arguments, it has no -e
+               (list "-o" "term=xterm-256color" "ssh" host)
+             (list "-t" "xterm-256color" "-e" "ssh" host)))
     (message "SSH to %s in %s" host term)))
 
 ;;; TRAMP configuration
