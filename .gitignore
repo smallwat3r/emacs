@@ -20,7 +20,7 @@ auto-save-list/
 tramp
 tramp-autosave/
 places
-ielm-history.eld
+*.eld
 
 # Backup files
 *~
