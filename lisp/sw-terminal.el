@@ -89,6 +89,8 @@ magenta, cyan and white, then their bright variants.")
 
 (defvar eat-terminal)
 (defvar eat--synchronize-scroll-function)
+(defvar eat--install-path)
+(defvar eat-term-terminfo-directory)
 (declare-function eat--synchronize-scroll-windows "eat"
                   (&optional force-selected))
 (declare-function eat--adjust-process-window-size "eat" (process windows))
@@ -125,6 +127,24 @@ sent with `eat-term-send-string', makes it stop following."
                       ("sshx"   . "/bin/bash")
                       ("docker" . "/bin/sh")))
   :config
+  ;; eat ships 32-bit terminfo entries, which the ncurses macOS links
+  ;; /bin/zsh against cannot read.  zsh then has no cursor movement and
+  ;; echoes typed letters twice.  Apple's own tic writes the older
+  ;; format, which everything reads.  Kept out of elpaca/, a rebuild
+  ;; would restore the shipped entries.
+  (when sw-is-mac
+    (let ((source (expand-file-name "eat.ti" eat--install-path))
+          (dir (expand-file-name ".local/eat-terminfo" user-emacs-directory)))
+      (when (file-newer-than-file-p source dir)
+        (make-directory dir t)
+        (let ((process-environment
+               (cons (concat "TERMINFO=" dir) process-environment)))
+          (if (eq 0 (call-process "/usr/bin/tic" nil nil nil "-x" source))
+              (set-file-times dir)
+            (delete-directory dir t))))
+      (when (file-directory-p dir)
+        (setq eat-term-terminfo-directory dir))))
+
   (seq-do-indexed
    (lambda (colour index)
      (set-face-attribute (intern (format "eat-term-color-%d" index)) nil
