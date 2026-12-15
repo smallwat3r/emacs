@@ -66,8 +66,11 @@ single-line layout below does not mangle or clobber it."
   "Hardcode the mode-line faces, the same across all themes."
   (set-face-attribute 'mode-line nil
                       :background "#e63946" :box nil :height 0.1)
+  ;; No height of its own, this inherits from `mode-line' and relative
+  ;; heights multiply. At 0.01 the font size rounds to 0, which macOS
+  ;; takes as its default of 12, making the line thick.
   (set-face-attribute 'mode-line-inactive nil
-                      :background "#333333" :box nil :height 0.1))
+                      :background "#333333" :box nil :height 'unspecified))
 
 (sw--set-mode-line-faces)
 ;; Enabling a theme resets face attributes, reapply after each one
