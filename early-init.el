@@ -97,11 +97,19 @@
     '("Noto Color Emoji" "Noto Emoji" "Segoe UI Emoji"))
   "Fallback list for emoji font.")
 
+(defvar sw-font-block-fallbacks '("Menlo" "DejaVu Sans Mono")
+  "Fallback list for block elements font.
+Monospace fonts that have all of them, with a cell as wide as that of
+the primary font.")
+
 (defvar sw-font-symbol nil
   "Font for mathematical and technical symbols. Set after init.")
 
 (defvar sw-font-emoji nil
   "Font for emoji characters. Set after init.")
+
+(defvar sw-font-block nil
+  "Font for block elements, the bars of charts. Set after init.")
 
 (defvar sw-font-size (if sw-is-mac 13 11.5)
   "Default font size in points (may be fractional, e.g. 10.5).")

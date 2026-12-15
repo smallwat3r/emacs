@@ -16,19 +16,41 @@
   "Return the first font from FONTS present in FAMILIES, or nil."
   (seq-find (lambda (font) (member font families)) fonts))
 
+(defface sw-block-elements '((t))
+  "Face block elements are drawn in, its family `sw-font-block'."
+  :group 'faces)
+
+(defun sw-setup-block-elements ()
+  "Draw every block element, U+2580 to U+259F, in `sw-font-block'.
+The primary font has few of them and draws its shade narrower than a
+cell, the symbol fallback draws the rest wider.  A bar of full blocks
+then shades, such as those of a chart, would be the longer the smaller
+its value.  A fontset cannot help, a face's font wins for any glyph it
+has, so the display table gives them a face of their own."
+  (when sw-font-block
+    (set-face-attribute 'sw-block-elements nil :family sw-font-block)
+    (unless standard-display-table
+      (setq standard-display-table (make-display-table)))
+    (dotimes (offset 32)
+      (let ((char (+ #x2580 offset)))
+        (aset standard-display-table char
+              (vector (make-glyph-code char 'sw-block-elements)))))))
+
 ;; Symbol and emoji fontsets
 (defun sw-setup-fontsets ()
-  "Configure fontsets for symbols and emoji."
+  "Configure fontsets for symbols and emoji, and the block elements font."
   ;; Resolve fonts from fallback lists now that display is available.
   ;; `font-family-list' is slow with many fonts installed, call it once.
   (let ((families (font-family-list)))
     (setq sw-font-symbol (sw-first-available-font sw-font-symbol-fallbacks families))
-    (setq sw-font-emoji (sw-first-available-font sw-font-emoji-fallbacks families)))
+    (setq sw-font-emoji (sw-first-available-font sw-font-emoji-fallbacks families))
+    (setq sw-font-block (sw-first-available-font sw-font-block-fallbacks families)))
   (when sw-font-symbol
     (set-fontset-font t 'symbol sw-font-symbol nil 'prepend)
     (set-fontset-font t 'mathematical sw-font-symbol nil 'prepend))
   (when sw-font-emoji
-    (set-fontset-font t 'emoji sw-font-emoji nil 'prepend)))
+    (set-fontset-font t 'emoji sw-font-emoji nil 'prepend))
+  (sw-setup-block-elements))
 
 (defun sw-setup-fontsets-once ()
   "Run `sw-setup-fontsets' on the first graphical frame, then remove hook.
