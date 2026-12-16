@@ -5,26 +5,42 @@
 
 ;;; Code:
 
-(defun sw-string-min-indent (str)
-  "Return minimum indentation (spaces) of non-blank lines in STR."
-  (let ((min most-positive-fixnum))
+(require 'subr-x)
+
+(defun sw-string-blank-line-p (line)
+  "Non-nil if LINE holds nothing but spaces and tabs."
+  (string-match-p "\\`[ \t]*\\'" line))
+
+(defun sw-string-common-indent (str)
+  "Return the leading whitespace common to the non-blank lines of STR.
+Spaces and tabs alike, so that lines indented with tabs, or a mix,
+count as much as those indented with spaces."
+  (let (common)
     (dolist (line (split-string str "\n"))
-      (when (string-match "^\\( *\\)[^ \t\n]" line)
-        (setq min (min min (length (match-string 1 line))))))
-    (if (= min most-positive-fixnum) 0 min)))
+      (unless (sw-string-blank-line-p line)
+        (string-match "\\`[ \t]*" line)
+        (let ((indent (match-string 0 line)))
+          (setq common
+                (if (not common)
+                    indent
+                  (let ((comparison (compare-strings common nil nil
+                                                     indent nil nil)))
+                    (if (eq comparison t)
+                        common
+                      (substring common 0 (1- (abs comparison))))))))))
+    (or common "")))
 
 (defun sw-string-reindent (str old-indent new-indent)
-  "Change indentation of STR from OLD-INDENT to NEW-INDENT spaces."
-  (let ((prefix (make-string new-indent ?\s))
-        (re (concat "^" (make-string old-indent ?\s))))
-    (mapconcat (lambda (line)
-                 (if (string-match-p "^[ \t]*$" line)
-                     line
-                   (concat prefix
-                           (replace-regexp-in-string
-                            re "" line t t))))
-               (split-string str "\n" nil)
-               "\n")))
+  "Replace OLD-INDENT, which starts each non-blank line of STR, by NEW-INDENT.
+OLD-INDENT is what `sw-string-common-indent' returns for STR, or the
+empty string to indent STR by NEW-INDENT.  Blank lines are left as
+they are."
+  (mapconcat (lambda (line)
+               (if (sw-string-blank-line-p line)
+                   line
+                 (concat new-indent (string-remove-prefix old-indent line))))
+             (split-string str "\n")
+             "\n"))
 
 (defun sw-ensure-cli (program)
   "Signal a user error unless PROGRAM is found in PATH."
