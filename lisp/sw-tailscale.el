@@ -8,9 +8,11 @@
 (require 'sw-lib)
 
 (defun sw-tailscale--call (&rest args)
-  "Run tailscale with ARGS. Return (EXIT-CODE . OUTPUT)."
+  "Run tailscale with ARGS.  Return (EXIT-CODE . OUTPUT).
+OUTPUT is its standard output alone: tailscale warns on standard
+error, of a newer version for one, which would break the JSON."
   (with-temp-buffer
-    (cons (apply #'call-process "tailscale" nil t nil args)
+    (cons (apply #'call-process "tailscale" nil '(t nil) nil args)
           (buffer-string))))
 
 (defun sw-tailscale--run (&rest args)
