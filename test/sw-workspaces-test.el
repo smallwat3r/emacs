@@ -91,6 +91,19 @@ Without their prefix, and leaving out the other buffers, *scratch*."
     (should (equal (sort (mapcar #'car sw-workspace-buffer-alist) #'string<)
                    '("#1" "main")))))
 
+(ert-deftest sw-workspaces-test-close-spares-shared-buffers ()
+  (sw-workspaces-test--in-main
+    (let ((shared (sw-workspaces-test--show "shared")))
+      (sw-workspace-new)
+      (sw-workspaces-test--show "shared")
+      (let ((own (sw-workspaces-test--show "own")))
+        (tab-bar-close-tab)
+        (should-not (buffer-live-p own))
+        (should (buffer-live-p shared))
+        (should (equal (sw-workspace--get-names) '("main")))
+        (should-not (assoc "#1" sw-workspace-buffer-alist))
+        (should (equal (sw-workspaces-test--buffers "main") '("shared")))))))
+
 (ert-deftest sw-workspaces-test-rename-keeps-buffers ()
   (sw-workspaces-test--in-main
     (sw-workspace-new)
@@ -104,6 +117,24 @@ Without their prefix, and leaving out the other buffers, *scratch*."
     (should (equal (sw-workspace--current-name) "#1"))
     (should (alist-get 'explicit-name (tab-bar--current-tab)))
     (should (equal (sw-workspaces-test--buffers "#1") '("b")))))
+
+(ert-deftest sw-workspaces-test-kill-all-spares-shared-buffers ()
+  (sw-workspaces-test--in-main
+    (let ((shared (sw-workspaces-test--show "shared")))
+      (sw-workspace-new)
+      (sw-workspaces-test--show "shared")
+      (let ((own (list (sw-workspaces-test--show "b")
+                       (sw-workspaces-test--show "c")))
+            (asked nil))
+        (cl-letf (((symbol-function 'yes-or-no-p)
+                   (lambda (prompt) (setq asked prompt) t)))
+          (sw-workspace-kill-all-buffers))
+        (should (equal asked "Kill 2 buffer(s) in this workspace? "))
+        (should-not (seq-some #'buffer-live-p own))
+        (should (buffer-live-p shared))
+        ;; Out of this workspace, still in main
+        (should-not (sw-workspaces-test--buffers "#1"))
+        (should (equal (sw-workspaces-test--buffers "main") '("shared")))))))
 
 (ert-deftest sw-workspaces-test-tabline-leaves-out-made-up-names ()
   (should (equal (substring-no-properties

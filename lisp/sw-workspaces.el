@@ -246,13 +246,28 @@ Intended for use in `kill-buffer-hook'."
         (cl-incf count)))
     count))
 
+(defun sw-workspace--shared-p (buffer name)
+  "Non-nil if BUFFER is in the list of a workspace other than NAME."
+  (seq-some (lambda (entry)
+              (and (not (equal (car entry) name))
+                   (memq buffer (cdr entry))))
+            sw-workspace-buffer-alist))
+
+(defun sw-workspace--own-buffers (name)
+  "Return the live buffers of workspace NAME that no other workspace has."
+  (seq-remove (lambda (buffer) (sw-workspace--shared-p buffer name))
+              (seq-filter #'buffer-live-p
+                          (alist-get name sw-workspace-buffer-alist
+                                     nil nil #'equal))))
+
 (defun sw-workspace--kill-buffers-on-close (tab &optional _last)
   "Kill buffers associated with workspace TAB, which is being closed.
 For `tab-bar-tab-pre-close-functions', so it also runs from
-`tab-bar-close-other-tabs'."
-  (let* ((name (alist-get 'name tab))
-         (buffers (alist-get name sw-workspace-buffer-alist nil nil #'equal)))
-    (setq sw-workspace--last-kill-count (sw-workspace--kill-buffers buffers))
+`tab-bar-close-other-tabs'.  A buffer another workspace has too is
+left to it."
+  (let ((name (alist-get 'name tab)))
+    (setq sw-workspace--last-kill-count
+          (sw-workspace--kill-buffers (sw-workspace--own-buffers name)))
     (setq sw-workspace-buffer-alist
           (assoc-delete-all name sw-workspace-buffer-alist #'equal))))
 
@@ -291,13 +306,17 @@ selected one, catching buffers shown via `display-buffer'."
 
 (defun sw-workspace-kill-all-buffers ()
   "Kill all buffers in the current workspace.
-Switches to scratch buffer after killing."
+Switches to scratch buffer after killing.  A buffer another workspace
+has too is only taken out of this one."
   (interactive)
-  (let ((buffers (sw-workspace-buffer-list)))
+  (let* ((name (sw-workspace--current-name))
+         (buffers (sw-workspace--own-buffers name)))
     (when (yes-or-no-p (format "Kill %d buffer(s) in this workspace? " (length buffers)))
       (let ((count (sw-workspace--kill-buffers buffers)))
         (switch-to-buffer (get-scratch-buffer-create))
         (delete-other-windows)
+        (setf (alist-get name sw-workspace-buffer-alist nil nil #'equal)
+              (list (window-buffer)))
         (message "Killed %d buffer(s)" count)))))
 
 (defun sw-workspace-switch-buffer ()
