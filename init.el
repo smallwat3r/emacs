@@ -172,6 +172,7 @@
 (require 'sw-eglot)
 (require 'sw-tools)
 (require 'sw-claude)
+(require 'sw-claude-commit)
 (require 'sw-workspaces)
 (require 'sw-center)
 (require 'sw-keybindings)

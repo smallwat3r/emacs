@@ -89,6 +89,31 @@ displayed right away so slow commands do not block Emacs."
          (when-let* ((win (get-buffer-window (process-buffer proc))))
            (set-window-point win 1)))))))
 
+(defun sw-notify (title message)
+  "Display a desktop notification with TITLE and MESSAGE.
+Uses notify-send on Linux, osascript on macOS, without waiting for them.
+The texts reach osascript as arguments, never as script source."
+  (cond
+   ((and sw-is-linux (executable-find "notify-send"))
+    (call-process "notify-send" nil 0 nil title message))
+   (sw-is-mac
+    (call-process "osascript" nil 0 nil
+                  "-e" "on run argv"
+                  "-e" "display notification (item 2 of argv) with title (item 1 of argv)"
+                  "-e" "end run"
+                  title message))))
+
+(defun sw-completion-table-in-order (candidates)
+  "Return a completion table of CANDIDATES that keeps their order.
+Completion UIs then sort them neither by name nor by history.
+CANDIDATES is anything `complete-with-action' takes, such as a list
+of strings or an alist."
+  (lambda (string pred action)
+    (if (eq action 'metadata)
+        '(metadata (display-sort-function . identity)
+                   (cycle-sort-function . identity))
+      (complete-with-action action candidates string pred))))
+
 (defun sw-toggle-window (buffer start)
   "Delete the window showing BUFFER if there is one, otherwise call START.
 BUFFER may be nil when it does not exist yet."

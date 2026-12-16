@@ -8,6 +8,22 @@
 (require 'ert)
 (require 'sw-lib)
 
+(ert-deftest sw-lib-test-completion-table-keeps-order ()
+  (let ((table (sw-completion-table-in-order '("zeta" "alpha" "mid"))))
+    (should (equal (all-completions "" table) '("zeta" "alpha" "mid")))
+    (should (equal (all-completions "a" table) '("alpha")))
+    (let ((metadata (completion-metadata "" table nil)))
+      (should (eq (completion-metadata-get metadata 'display-sort-function)
+                  #'identity))
+      (should (eq (completion-metadata-get metadata 'cycle-sort-function)
+                  #'identity)))))
+
+(ert-deftest sw-lib-test-completion-table-takes-an-alist ()
+  (let ((table (sw-completion-table-in-order '(("beta" . 1) ("alpha" . 2)))))
+    (should (equal (all-completions "" table) '("beta" "alpha")))
+    (should (test-completion "alpha" table))
+    (should-not (test-completion "gamma" table))))
+
 (ert-deftest sw-lib-test-common-indent ()
   (should (equal (sw-string-common-indent "    a\n      b\n\n    c") "    "))
   ;; Blank lines, even shorter ones of spaces, do not count

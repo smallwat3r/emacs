@@ -40,8 +40,9 @@ $ make
 Claude Code runs inside a Docker container for sandboxing. The wrapper script
 and image live in their own repository,
 [claude-airlock](https://github.com/smallwat3r/claude-airlock), checked out at
-`~/code/claude-airlock` (see its README for what the sandbox does). `lisp/sw-claude.el` finds
-`claude-airlock` on the `PATH`, falling back to that checkout.
+`~/code/claude-airlock` (see its README for what the sandbox does). `lisp/sw-claude-core.el` finds
+`claude-airlock` on the `PATH`, falling back to that checkout. The integration is split into
+`lisp/sw-claude*.el` modules, `lisp/sw-claude.el` lists what each one holds.
 
 The launcher's features are on `SPC r`, and all of them in one menu on
 `SPC r S` (`sw-claude-airlock-menu`): sessions with options of their own, a
