@@ -1,6 +1,6 @@
 EMACS ?= emacs
 
-.PHONY: help link check test clean
+.PHONY: help link check test compile clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -35,6 +35,10 @@ test: ## Run the ERT tests in batch, without loading the config
 			-f ert-run-tests-batch-and-exit || status=1; \
 	done; \
 	exit $$status
+
+compile: ## Byte-compile each file on its own, fail on unknown sw- symbols
+	$(EMACS) -Q --batch -l $(CURDIR)/test/sw-compile-check.el \
+		-f sw-compile-check-batch
 
 clean: ## Remove all installed packages
 	rm -rf elpaca/ elpa/ eln-cache/
