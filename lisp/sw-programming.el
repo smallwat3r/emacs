@@ -177,6 +177,80 @@ For Python, handles indented code by dedenting before formatting."
 
 ;;; Python
 
+(defun sw-python-font-lock-setup ()
+  "Add font-lock rules for f-string interpolations."
+  (setq-local treesit-font-lock-settings
+              (append
+               treesit-font-lock-settings
+               (treesit-font-lock-rules
+                :language 'python
+                :feature 'string-interpolation
+                :override t
+                '((interpolation "{" @font-lock-bracket-face)
+                  (interpolation "}" @font-lock-bracket-face)
+                  (interpolation (identifier)
+                                 @font-lock-variable-use-face)))))
+  (treesit-font-lock-recompute-features))
+
+(defun sw-python--string-start ()
+  "Return where the opening quotes of the string at point start, or nil.
+For a triple-quoted string, `syntax-ppss' may give the last of its
+three quotes, the first is returned."
+  (let ((ppss (syntax-ppss)))
+    (when (nth 3 ppss)
+      (let* ((start (nth 8 ppss))
+             (delimiter (char-after start)))
+        (if (and (memq delimiter '(?\" ?'))
+                 (> start 2)
+                 (eq (char-before start) delimiter)
+                 (eq (char-before (1- start)) delimiter))
+            (- start 2)
+          start)))))
+
+(defun sw-python-toggle-fstring ()
+  "Toggle the f prefix of the Python string literal at point.
+An f or F in its prefix is removed, else an f is added before its
+quotes, so that r becomes rf.  A bytes, unicode or template string
+cannot be an f-string, and a word before the quotes that is no prefix,
+as in return\"text\", is left alone."
+  (interactive)
+  (let ((quote-start (or (sw-python--string-start)
+                         (user-error "Not in a string"))))
+    (save-excursion
+      (goto-char quote-start)
+      (skip-syntax-backward "w_")
+      (let ((prefix (buffer-substring-no-properties (point) quote-start))
+            (case-fold-search nil))
+        (cond
+         ((not (string-match-p "\\`[rRbBuUfFtT]\\{0,2\\}\\'" prefix))
+          (user-error "Not a string prefix: %s" prefix))
+         ((string-match "[fF]" prefix)
+          (delete-region (+ (point) (match-beginning 0))
+                         (+ (point) (match-end 0))))
+         ((string-match-p "[bBuUtT]" prefix)
+          (user-error "A %s string cannot be an f-string" prefix))
+         (t
+          (goto-char quote-start)
+          (insert "f")))))))
+
+(defun sw-python-repl-toggle ()
+  "Toggle a project-scoped Python REPL using the venv."
+  (interactive)
+  (let* ((python
+          (or (and (fboundp 'pet-executable-find)
+                   (pet-executable-find "python"))
+              python-shell-interpreter))
+         (python-shell-interpreter python)
+         (proc-name
+          (python-shell-get-process-name 'project)))
+    (sw-toggle-window (get-buffer (format "*%s*" proc-name))
+                      (lambda () (run-python nil 'project t)))))
+
+(defun sw-python-sort-imports ()
+  "Sort imports in the current buffer with ruff."
+  (interactive)
+  (apheleia-format-buffer 'ruff-isort))
+
 (use-package python
   :ensure nil
   :custom
@@ -184,75 +258,7 @@ For Python, handles indented code by dedenting before formatting."
   (python-shell-interpreter "python3")
   (python-shell-completion-native-enable nil)
   :config
-  (defun sw-python-font-lock-setup ()
-    "Add font-lock rules for f-string interpolations."
-    (setq-local treesit-font-lock-settings
-                (append
-                 treesit-font-lock-settings
-                 (treesit-font-lock-rules
-                  :language 'python
-                  :feature 'string-interpolation
-                  :override t
-                  '((interpolation "{" @font-lock-bracket-face)
-                    (interpolation "}" @font-lock-bracket-face)
-                    (interpolation (identifier)
-                                   @font-lock-variable-use-face)))))
-    (treesit-font-lock-recompute-features))
-
-  (add-hook 'python-ts-mode-hook #'sw-python-font-lock-setup)
-
-  (defun sw-python-toggle-fstring ()
-    "Toggle f-string prefix on the current Python string literal.
-When point is inside a string, adds or removes the `f' prefix.
-Handles combined prefixes like `rf' or `fr' correctly."
-    (interactive)
-    (let* ((ppss (syntax-ppss))
-           (in-string (nth 3 ppss))
-           (string-start (nth 8 ppss)))
-      (when in-string
-        (save-excursion
-          (goto-char string-start)
-          ;; For triple-quoted strings, syntax-ppss reports
-          ;; string-start at the last quote of the opening
-          ;; delimiter. Move back to the first quote.
-          (let ((q (char-after)))
-            (when (and (memq q '(?\" ?'))
-                       (> (point) 1)
-                       (eq (char-before) q)
-                       (eq (char-before (1- (point))) q))
-              (backward-char 2)))
-          (let ((start (point)))
-            (cond
-             ;; Immediate prefix char is f, remove it
-             ((eq (char-before start) ?f)
-              (delete-char -1))
-             ;; Combined prefix fr (raw f-string)
-             ((and (> start 1)
-                   (eq (char-before (1- start)) ?f)
-                   (memq (char-before start) '(?r ?R)))
-              (goto-char (1- start))
-              (delete-char -1))
-             ;; No f-prefix, add it
-             (t
-              (insert "f"))))))))
-
-  (defun sw-python-repl-toggle ()
-    "Toggle a project-scoped Python REPL using the venv."
-    (interactive)
-    (let* ((python
-            (or (and (fboundp 'pet-executable-find)
-                     (pet-executable-find "python"))
-                python-shell-interpreter))
-           (python-shell-interpreter python)
-           (proc-name
-            (python-shell-get-process-name 'project)))
-      (sw-toggle-window (get-buffer (format "*%s*" proc-name))
-                        (lambda () (run-python nil 'project t)))))
-
-  (defun sw-python-sort-imports ()
-    "Sort imports in the current buffer with ruff."
-    (interactive)
-    (apheleia-format-buffer 'ruff-isort)))
+  (add-hook 'python-ts-mode-hook #'sw-python-font-lock-setup))
 
 ;; Pytest integration
 (use-package python-pytest
