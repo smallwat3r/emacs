@@ -6,6 +6,7 @@
 ;;; Code:
 
 (require 'sw-lib)
+(require 'sw-user)
 
 ;;; Buffer/File commands
 
