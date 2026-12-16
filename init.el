@@ -163,6 +163,7 @@
 (require 'sw-project)
 (require 'sw-git)
 (require 'sw-terminal)
+(require 'sw-eat)
 (require 'sw-tailscale)
 (require 'sw-ivpn)
 (require 'sw-dired)

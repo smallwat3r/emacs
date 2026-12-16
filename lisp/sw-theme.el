@@ -5,6 +5,8 @@
 
 ;;; Code:
 
+(require 'seq)
+
 ;;; Fonts (font variables defined in early-init.el)
 
 ;; No explicit :height on these faces so they inherit the default
@@ -84,6 +86,47 @@ TTY still configures fonts when a GUI frame is created later."
   :demand t
   :config
   (load-theme 'creamy t))
+
+;;; Terminal colours
+
+(defconst sw-terminal-palette
+  ["#000000" "#aa0000" "#00aa00" "#aa5500"
+   "#0000aa" "#aa00aa" "#00aaaa" "#555555"
+   "#444444" "#cc0000" "#00cc00" "#cc7700"
+   "#0000cc" "#cc00cc" "#00cccc" "#333333"]
+  "The 16 ANSI colours, picked to read well on a light background.
+In the order of the escape codes: black, red, green, yellow, blue,
+magenta, cyan and white, then their bright variants.")
+
+(defun sw-terminal-palette-faces (name-function attributes)
+  "Give each colour of `sw-terminal-palette' to a face.
+NAME-FUNCTION returns the name of the face of the colour at an index
+of the palette, ATTRIBUTES lists the attributes of the face to set to
+the colour, such as :foreground."
+  (seq-do-indexed
+   (lambda (colour index)
+     (apply #'set-face-attribute (intern (funcall name-function index)) nil
+            (mapcan (lambda (attribute) (list attribute colour)) attributes)))
+   sw-terminal-palette))
+
+(defun sw-terminal--ansi-color-face (index)
+  "Return the name of the ansi-color face of the colour at INDEX."
+  (format "ansi-color-%s%s"
+          (if (< index 8) "" "bright-")
+          (aref ["black" "red" "green" "yellow" "blue" "magenta" "cyan" "white"]
+                (mod index 8))))
+
+;; The stock faces are made for a dark background, their yellow, green
+;; and cyan wash out on a light one.  They colour every buffer that
+;; goes through ansi-color: compilation, Magit processes, the output
+;; of the Claude sandbox launcher.
+(with-eval-after-load 'ansi-color
+  (sw-terminal-palette-faces #'sw-terminal--ansi-color-face
+                             '(:foreground :background)))
+
+(with-eval-after-load 'eat
+  (sw-terminal-palette-faces (lambda (index) (format "eat-term-color-%d" index))
+                             '(:foreground)))
 
 ;; Highlight TODO/FIXME keywords
 (use-package hl-todo
