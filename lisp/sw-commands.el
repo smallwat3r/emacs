@@ -174,10 +174,17 @@ When deleting single space, also deletes trailing symbol and word."
   (require 'consult)
   (consult-ripgrep sw-notes-directory))
 
+(defun sw-notes--slug (title)
+  "Return the file name, without extension, of a note named TITLE.
+Its letters and digits in lower case, each run of anything else a
+single hyphen, none at either end."
+  (string-trim (replace-regexp-in-string "[^a-z0-9]+" "-" (downcase title))
+               "-" "-"))
+
 (defun sw-notes-new (title)
   "Create a new txt note named after TITLE."
   (interactive "sNote title: ")
-  (let ((slug (string-trim (replace-regexp-in-string "[^a-z0-9]+" "-" (downcase title)) "-" "-")))
+  (let ((slug (sw-notes--slug title)))
     (when (string-empty-p slug)
       (user-error "Empty note title"))
     (find-file (expand-file-name (concat slug ".txt") sw-notes-directory))))
