@@ -31,6 +31,7 @@ $ make
   help       Show this help
   link       Symlink this directory to ~/.emacs.d
   check      Smoke test: load config and activate deferred modes in batch
+  test       Run the ERT tests in batch, without loading the config
   clean      Remove all installed packages
 ```
 

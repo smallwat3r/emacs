@@ -1,0 +1,87 @@
+;;; sw-test-helpers.el --- Shared helpers of the tests -*- lexical-binding: t -*-
+
+;;; Commentary:
+;; Temporary directories and git repositories for the tests, the
+;; repositories cut off from the host's git config and from any
+;; repository the tests run in, and fake programs in place of the
+;; real ones.
+
+;;; Code:
+
+(require 'ert)
+
+(defconst sw-test-git-environment
+  '("GIT_CONFIG_GLOBAL=/dev/null"
+    "GIT_CONFIG_NOSYSTEM=1"
+    ;; Unset, so that git never reaches the repository the tests are
+    ;; run from, as they would be from one of its hooks
+    "GIT_DIR" "GIT_WORK_TREE" "GIT_INDEX_FILE" "GIT_OBJECT_DIRECTORY"
+    "GIT_AUTHOR_NAME" "GIT_AUTHOR_EMAIL"
+    "GIT_COMMITTER_NAME" "GIT_COMMITTER_EMAIL")
+  "Entries of `process-environment' for the git of the tests.")
+
+(defconst sw-test-host-identity "Host <host@example.com>"
+  "The identity the repositories of `sw-test-with-git-repo' commit as.")
+
+(defun sw-test-git (&rest args)
+  "Run git with ARGS, return its output trimmed, signal an error if it fails."
+  (with-temp-buffer
+    (unless (zerop (apply #'call-process "git" nil t nil args))
+      (error "git %s failed: %s" (string-join args " ") (buffer-string)))
+    (string-trim (buffer-string))))
+
+(defun sw-test-call-in-temp-dir (fn)
+  "Call FN with `default-directory' a new directory, deleted after."
+  (let* ((dir (file-name-as-directory (make-temp-file "sw-test-" t)))
+         (default-directory dir))
+    (unwind-protect
+        (funcall fn)
+      (delete-directory dir t))))
+
+(defmacro sw-test-with-temp-dir (&rest body)
+  "Run BODY with `default-directory' a new directory, deleted after."
+  (declare (indent 0) (debug t))
+  `(sw-test-call-in-temp-dir (lambda () ,@body)))
+
+(defmacro sw-test-with-git-repo (&rest body)
+  "Run BODY in a new git repository, deleted after.
+Its git reads no config of the host, and commits as
+`sw-test-host-identity'.  BODY runs only once the repository is
+known to be the new one."
+  (declare (indent 0) (debug t))
+  `(sw-test-with-temp-dir
+     (let ((process-environment (append sw-test-git-environment
+                                        process-environment)))
+       (sw-test-git "init" "-q")
+       (unless (file-equal-p (sw-test-git "rev-parse" "--show-toplevel")
+                             default-directory)
+         (error "Not in the test repository: %s" default-directory))
+       (sw-test-git "config" "user.name" "Host")
+       (sw-test-git "config" "user.email" "host@example.com")
+       ,@body)))
+
+(defun sw-test-call-with-fake-program (name script fn)
+  "Call FN with a program NAME first on `exec-path' and on PATH.
+The program is a shell script, SCRIPT its body after #!/bin/sh, in a
+new directory deleted after."
+  (let ((dir (make-temp-file "sw-test-bin-" t)))
+    (unwind-protect
+        (let ((program (expand-file-name name dir)))
+          (with-temp-file program
+            (insert "#!/bin/sh\n" script))
+          (set-file-modes program #o700)
+          (let ((exec-path (cons dir exec-path))
+                (process-environment
+                 (cons (concat "PATH=" dir path-separator (getenv "PATH"))
+                       process-environment)))
+            (funcall fn)))
+      (delete-directory dir t))))
+
+(defmacro sw-test-with-fake-program (name script &rest body)
+  "Run BODY with a program NAME, a shell SCRIPT, first on the paths.
+See `sw-test-call-with-fake-program'."
+  (declare (indent 2) (debug t))
+  `(sw-test-call-with-fake-program ,name ,script (lambda () ,@body)))
+
+(provide 'sw-test-helpers)
+;;; sw-test-helpers.el ends here

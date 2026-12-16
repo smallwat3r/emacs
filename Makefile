@@ -1,6 +1,6 @@
 EMACS ?= emacs
 
-.PHONY: help link check clean
+.PHONY: help link check test clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -23,6 +23,18 @@ check: ## Smoke test: load config and activate deferred modes in batch
 		--eval '(setq save-place-file (make-temp-name "/tmp/check-places"))' \
 		--eval "(run-hooks 'sw-first-input-hook 'sw-first-file-hook 'sw-first-buffer-hook)" \
 		--eval '(message "Config loaded OK")'
+
+# Each file in an Emacs of its own, so that a module one of them
+# forgets to require is not loaded by another
+test: ## Run the ERT tests in batch, without loading the config
+	@status=0; \
+	for test in $(sort $(wildcard $(CURDIR)/test/*-test.el)); do \
+		echo "== $$(basename $$test)"; \
+		$(EMACS) -Q --batch -L $(CURDIR)/lisp -L $(CURDIR)/test \
+			--eval '(setq load-prefer-newer t)' -l $$test \
+			-f ert-run-tests-batch-and-exit || status=1; \
+	done; \
+	exit $$status
 
 clean: ## Remove all installed packages
 	rm -rf elpaca/ elpa/ eln-cache/
