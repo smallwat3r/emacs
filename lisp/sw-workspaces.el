@@ -7,15 +7,27 @@
 ;;; Code:
 
 (require 'cl-lib)
+(require 'seq)
+(require 'sw-user)
+
+(declare-function consult--read "consult" (table &rest options))
+(declare-function consult--buffer-state "consult" ())
+
+(defvar sw-workspace-buffer-alist nil
+  "Alist mapping workspace names to their buffer lists.
+Every workspace has a name of its own, see `sw-workspace--name-new-tab',
+so that its entry stays its own whatever buffer it shows.")
 
 ;; Faces for workspace display
 (defface sw-workspace-tab-face
   '((t (:inherit default)))
-  "Face for inactive workspace tabs.")
+  "Face for inactive workspace tabs."
+  :group 'tab-bar)
 
 (defface sw-workspace-tab-selected-face
   '((t (:inherit highlight)))
-  "Face for the selected workspace tab.")
+  "Face for the selected workspace tab."
+  :group 'tab-bar)
 
 ;; Core functions
 (defun sw-workspace--get-names ()
@@ -24,12 +36,44 @@ Names may be nil for unnamed workspaces."
   (mapcar (lambda (tab) (alist-get 'name tab))
           (funcall tab-bar-tabs-function)))
 
+(defun sw-workspace--generated-name-p (name)
+  "Non-nil if NAME is one `sw-workspace--new-name' made up."
+  (and name (string-match-p "\\`#[0-9]+\\'" name)))
+
+(defun sw-workspace--new-name (&optional tabs)
+  "Return a name no workspace of TABS has, #1, #2 and so on.
+TABS defaults to the tabs of the selected frame."
+  (let ((names (mapcar (lambda (tab) (alist-get 'name tab))
+                       (or tabs (funcall tab-bar-tabs-function))))
+        (number 1))
+    (while (member (format "#%d" number) names)
+      (setq number (1+ number)))
+    (format "#%d" number)))
+
+(defun sw-workspace--name-new-tab (tab)
+  "Give TAB, a workspace just opened, a name of its own.
+For `tab-bar-tab-post-open-functions'.  A tab without a name would be
+named after the buffer it shows, so its buffer list, kept by name,
+would follow that buffer from workspace to workspace.  A duplicated
+tab, which comes with the name of the original, is renamed too."
+  (let ((tabs (funcall tab-bar-tabs-function)))
+    (when (or (not (alist-get 'explicit-name tab))
+              (seq-some (lambda (other)
+                          (and (not (eq other tab))
+                               (equal (alist-get 'name other)
+                                      (alist-get 'name tab))))
+                        tabs))
+      (setf (alist-get 'name tab) (sw-workspace--new-name tabs)
+            (alist-get 'explicit-name tab) t))))
+
 (defun sw-workspace--format-tab (index name is-current)
   "Format a single tab for echo area display.
 INDEX is the 0-based tab position, NAME is the workspace name (may be nil),
-and IS-CURRENT indicates if this is the active workspace."
+and IS-CURRENT indicates if this is the active workspace.  A name made
+up by `sw-workspace--new-name' is left out, the position is enough."
   (let* ((num (1+ index))
-         (has-name (and name (not (string-empty-p name))))
+         (has-name (and name (not (string-empty-p name))
+                        (not (sw-workspace--generated-name-p name))))
          (label (if has-name (format "[%d] %s" num name) (number-to-string num)))
          (text (if is-current (format "(%s) " label) (format " %s  " label)))
          (face (if is-current 'sw-workspace-tab-selected-face 'sw-workspace-tab-face)))
@@ -132,6 +176,7 @@ If a workspace for the project already exists, switch to it."
 
 ;; Open and select have native hooks, rename and close do not
 (add-hook 'tab-bar-tab-post-open-functions #'sw-workspace--display-after)
+(add-hook 'tab-bar-tab-post-open-functions #'sw-workspace--name-new-tab -50)
 (add-hook 'tab-bar-tab-post-select-functions #'sw-workspace--display-after)
 (advice-add 'tab-bar-rename-tab :after #'sw-workspace--display-after)
 (advice-add 'tab-bar-close-tab :after #'sw-workspace--display-after-close)
@@ -139,11 +184,14 @@ If a workspace for the project already exists, switch to it."
 (defun sw-workspace--rename-buffer-list (fn name &optional tab-number)
   "Around advice for `tab-bar-rename-tab' (FN) to NAME.
 Keep the buffer list attached to the tab, whose entry is keyed by
-name, when TAB-NUMBER or the current tab is renamed."
+name, when TAB-NUMBER or the current tab is renamed.  An empty NAME,
+which would name the tab after its buffer, gives it a new name of
+its own instead."
   (let ((old (alist-get 'name (if tab-number
                                   (nth (1- tab-number)
                                        (funcall tab-bar-tabs-function))
-                                (tab-bar--current-tab)))))
+                                (tab-bar--current-tab))))
+        (name (if (string-empty-p name) (sw-workspace--new-name) name)))
     (funcall fn name tab-number)
     (when-let* ((entry (assoc old sw-workspace-buffer-alist)))
       (setcar entry name))))
@@ -163,9 +211,6 @@ name, when TAB-NUMBER or the current tab is renamed."
             (sw-workspace-display)))
 
 ;; Buffer tracking per workspace
-(defvar sw-workspace-buffer-alist nil
-  "Alist mapping workspace names to their buffer lists.")
-
 (defun sw-workspace--current-name (&optional frame)
   "Return current workspace name, on FRAME or the selected frame."
   (alist-get 'name (tab-bar--current-tab nil frame)))

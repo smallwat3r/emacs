@@ -1,0 +1,117 @@
+;;; sw-workspaces-test.el --- Tests of sw-workspaces -*- lexical-binding: t -*-
+
+;;; Commentary:
+;; Run with `make test'.  Each test starts from one workspace, main,
+;; on the frame of the batch Emacs.  Redisplay does not run in batch,
+;; nor `window-buffer-change-functions' with it, so the tests track a
+;; buffer they show themselves, as that hook would.
+
+;;; Code:
+
+(require 'ert)
+(require 'cl-lib)
+(require 'seq)
+(require 'subr-x)
+(require 'sw-workspaces)
+
+(defconst sw-workspaces-test--buffer-prefix "sw-workspaces-test-"
+  "The start of the names of the buffers of the tests.")
+
+(defun sw-workspaces-test--show (name)
+  "Show the buffer NAME of the tests, in the current workspace."
+  (let ((buffer (get-buffer-create
+                 (concat sw-workspaces-test--buffer-prefix name))))
+    (switch-to-buffer buffer)
+    (sw-workspace--track-buffer (selected-frame))
+    buffer))
+
+(defun sw-workspaces-test--buffers (name)
+  "Return the names of the buffers of the tests in workspace NAME.
+Without their prefix, and leaving out the other buffers, *scratch*."
+  (let (names)
+    (dolist (buffer (alist-get name sw-workspace-buffer-alist nil nil #'equal))
+      (when (and (buffer-live-p buffer)
+                 (string-prefix-p sw-workspaces-test--buffer-prefix
+                                  (buffer-name buffer)))
+        (push (string-remove-prefix sw-workspaces-test--buffer-prefix
+                                    (buffer-name buffer))
+              names)))
+    (sort names #'string<)))
+
+(defun sw-workspaces-test--call-in-main (fn)
+  "Call FN with one workspace, main, and no buffers tracked."
+  (let ((sw-workspace-buffer-alist nil)
+        (inhibit-message t))
+    (set-frame-parameter nil 'tabs nil)
+    (unwind-protect
+        (progn
+          (tab-bar-tabs)
+          (tab-bar-rename-tab "main")
+          (funcall fn))
+      (set-frame-parameter nil 'tabs nil)
+      (dolist (buffer (buffer-list))
+        (when (string-prefix-p sw-workspaces-test--buffer-prefix
+                               (buffer-name buffer))
+          (kill-buffer buffer))))))
+
+(defmacro sw-workspaces-test--in-main (&rest body)
+  "Run BODY with one workspace, main, and no buffers tracked."
+  (declare (indent 0) (debug t))
+  `(sw-workspaces-test--call-in-main (lambda () ,@body)))
+
+(ert-deftest sw-workspaces-test-new-workspaces-have-names ()
+  (sw-workspaces-test--in-main
+    (sw-workspace-new)
+    (should (equal (sw-workspace--current-name) "#1"))
+    ;; Not the name of the buffer it shows
+    (sw-workspaces-test--show "a")
+    (should (equal (sw-workspace--current-name) "#1"))
+    (sw-workspace-new)
+    (should (equal (sw-workspace--get-names) '("main" "#1" "#2")))
+    (should (alist-get 'explicit-name (tab-bar--current-tab)))
+    ;; A name freed is given again
+    (tab-bar-close-tab-by-name "#1")
+    (sw-workspace-new)
+    (should (equal (sw-workspace--current-name) "#1"))))
+
+(ert-deftest sw-workspaces-test-duplicate-has-a-name-of-its-own ()
+  (sw-workspaces-test--in-main
+    (tab-bar-duplicate-tab)
+    (should (equal (sw-workspace--get-names) '("main" "#1")))))
+
+(ert-deftest sw-workspaces-test-buffers-stay-with-their-workspace ()
+  (sw-workspaces-test--in-main
+    (sw-workspaces-test--show "a")
+    (sw-workspace-new)
+    (sw-workspaces-test--show "b")
+    (sw-workspaces-test--show "c")
+    (should (equal (sw-workspaces-test--buffers "main") '("a")))
+    (should (equal (sw-workspaces-test--buffers "#1") '("b" "c")))
+    ;; No entry under the name of a buffer
+    (should (equal (sort (mapcar #'car sw-workspace-buffer-alist) #'string<)
+                   '("#1" "main")))))
+
+(ert-deftest sw-workspaces-test-rename-keeps-buffers ()
+  (sw-workspaces-test--in-main
+    (sw-workspace-new)
+    (sw-workspaces-test--show "b")
+    (tab-bar-rename-tab "project")
+    (should (equal (sw-workspace--current-name) "project"))
+    (should (equal (sw-workspaces-test--buffers "project") '("b")))
+    (should-not (assoc "#1" sw-workspace-buffer-alist))
+    ;; An empty name, which would follow the buffer, gives a new one
+    (tab-bar-rename-tab "")
+    (should (equal (sw-workspace--current-name) "#1"))
+    (should (alist-get 'explicit-name (tab-bar--current-tab)))
+    (should (equal (sw-workspaces-test--buffers "#1") '("b")))))
+
+(ert-deftest sw-workspaces-test-tabline-leaves-out-made-up-names ()
+  (should (equal (substring-no-properties
+                  (sw-workspace--format-tab 1 "#3" nil))
+                 " 2  "))
+  (should (equal (substring-no-properties
+                  (sw-workspace--format-tab 1 "project" t))
+                 "([2] project) ")))
+
+(provide 'sw-workspaces-test)
+;;; sw-workspaces-test.el ends here
