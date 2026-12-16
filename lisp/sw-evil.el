@@ -5,6 +5,45 @@
 
 ;;; Code:
 
+(defvar evil-ex-hl-update-delay)
+(defvar evil-ex-search-pattern)
+(defvar evil-ex-search-direction)
+(declare-function evil-snipe-repeat "evil-snipe" (&optional count))
+(declare-function evil-snipe-repeat-reverse "evil-snipe" (&optional count))
+(declare-function evil-ex-search-next "evil-commands" (&optional count))
+(declare-function evil-ex-search-previous "evil-commands" (&optional count))
+
+(defun sw-slow-down-evil-highlighting ()
+  "Slow down search highlighting in this buffer, large or folded."
+  (setq-local evil-ex-hl-update-delay 0.25))
+
+;;; Repeating the last search, a snipe or an evil search
+
+(defvar sw--last-search-was-snipe nil
+  "Non-nil if the last search action was an evil-snipe.")
+
+(defun sw--snipe-set-flag (&rest _)
+  "Record that the last search was a snipe."
+  (setq sw--last-search-was-snipe t))
+
+(defun sw--search-clear-flag (&rest _)
+  "Record that the last search was an evil-search."
+  (setq sw--last-search-was-snipe nil))
+
+(defun sw-search-next ()
+  "Repeat last search: snipe or evil-search."
+  (interactive)
+  (if sw--last-search-was-snipe
+      (evil-snipe-repeat)
+    (evil-ex-search-next)))
+
+(defun sw-search-previous ()
+  "Repeat last search in reverse: snipe or evil-search."
+  (interactive)
+  (if sw--last-search-was-snipe
+      (evil-snipe-repeat-reverse)
+    (evil-ex-search-previous)))
+
 (use-package evil
   :ensure (:wait t)
   :demand t
@@ -33,8 +72,6 @@
   (setq evil-visual-update-x-selection-p nil)
 
   ;; Slow down search highlighting in large/folded buffers to prevent lag
-  (defun sw-slow-down-evil-highlighting ()
-    (setq-local evil-ex-hl-update-delay 0.25))
   (dolist (hook '(magit-mode-hook so-long-minor-mode-hook))
     (add-hook hook #'sw-slow-down-evil-highlighting)))
 
@@ -81,38 +118,12 @@
   (evil-snipe-matches-face
    ((t (:background "yellow" :weight bold))))
   :config
-
-  (defvar sw--last-search-was-snipe nil
-    "Non-nil if the last search action was an evil-snipe.")
-
-  (defun sw--snipe-set-flag (&rest _)
-    "Record that the last search was a snipe."
-    (setq sw--last-search-was-snipe t))
-
-  (defun sw--search-clear-flag (&rest _)
-    "Record that the last search was an evil-search."
-    (setq sw--last-search-was-snipe nil))
-
   (advice-add 'evil-snipe-s :after #'sw--snipe-set-flag)
   (advice-add 'evil-snipe-S :after #'sw--snipe-set-flag)
   (advice-add 'evil-ex-search-forward :after #'sw--search-clear-flag)
   (advice-add 'evil-ex-search-backward :after #'sw--search-clear-flag)
   (advice-add 'evil-ex-search-word-forward :after #'sw--search-clear-flag)
-  (advice-add 'evil-ex-search-word-backward :after #'sw--search-clear-flag)
-
-  (defun sw-search-next ()
-    "Repeat last search: snipe or evil-search."
-    (interactive)
-    (if sw--last-search-was-snipe
-        (evil-snipe-repeat)
-      (evil-ex-search-next)))
-
-  (defun sw-search-previous ()
-    "Repeat last search in reverse: snipe or evil-search."
-    (interactive)
-    (if sw--last-search-was-snipe
-        (evil-snipe-repeat-reverse)
-      (evil-ex-search-previous))))
+  (advice-add 'evil-ex-search-word-backward :after #'sw--search-clear-flag))
 
 ;; Comment with gc
 (use-package evil-nerd-commenter

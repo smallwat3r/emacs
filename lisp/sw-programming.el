@@ -5,12 +5,44 @@
 
 ;;; Code:
 
+(require 'seq)
 (require 'sw-lib)
+
+(defvar treesit-font-lock-settings)
+(defvar treesit-font-lock-feature-list)
+(defvar python-shell-interpreter)
+(declare-function treesit-font-lock-rules "treesit" (&rest query-specs))
+(declare-function treesit-font-lock-recompute-features "treesit"
+                  (&optional add-list remove-list language))
+(declare-function treesit-language-at "treesit" (position))
+(declare-function python-shell-get-process-name "python" (dedicated))
+(declare-function run-python "python" (&optional cmd dedicated show))
+(declare-function pet-executable-find "pet" (executable &optional search-globally))
+(declare-function apheleia-format-buffer "apheleia"
+                  (formatter &optional success-callback &rest keys))
+(declare-function sql-find-sqli-buffer "sql" (&optional product connection))
+(declare-function sql-product-interactive "sql" (&optional product new-name))
 
 ;; Enable ANSI colors in compilation buffers
 (add-hook 'compilation-filter-hook #'ansi-color-compilation-filter)
 
 ;;; Tree-sitter
+
+(defun sw-treesit-promote-font-lock-features ()
+  "Promote select features to level 2 in all tree-sitter modes.
+Runs after `treesit-major-mode-setup'."
+  (when-let* ((flist treesit-font-lock-feature-list)
+              (upper (apply #'append (nthcdr 2 flist)))
+              (hit (seq-intersection
+                    '(escape-sequence string-interpolation number literal)
+                    upper)))
+    (setq-local treesit-font-lock-feature-list
+                (mapcar (lambda (l)
+                          (seq-difference l hit))
+                        flist))
+    (setf (nth 1 treesit-font-lock-feature-list)
+          (append (nth 1 treesit-font-lock-feature-list) hit))
+    (treesit-font-lock-recompute-features)))
 
 (use-package treesit
   :ensure nil
@@ -40,22 +72,6 @@
           (sh-mode . bash-ts-mode)
           (conf-toml-mode . toml-ts-mode)))
   :config
-  (defun sw-treesit-promote-font-lock-features ()
-    "Promote select features to level 2 in all tree-sitter modes.
-Runs after `treesit-major-mode-setup'."
-    (when-let* ((flist treesit-font-lock-feature-list)
-                (upper (apply #'append (nthcdr 2 flist)))
-                (hit (seq-intersection
-                      '(escape-sequence string-interpolation number literal)
-                      upper)))
-      (setq-local treesit-font-lock-feature-list
-                  (mapcar (lambda (l)
-                            (seq-difference l hit))
-                          flist))
-      (setf (nth 1 treesit-font-lock-feature-list)
-            (append (nth 1 treesit-font-lock-feature-list) hit))
-      (treesit-font-lock-recompute-features)))
-
   (advice-add 'treesit-major-mode-setup :after
               #'sw-treesit-promote-font-lock-features))
 
@@ -296,37 +312,37 @@ Handles combined prefixes like `rf' or `fr' correctly."
 
 ;;; JavaScript/TypeScript
 
+(defun sw-js-font-lock-setup ()
+  "Add font-lock rules for template literal interpolations.
+Works for both JS and TypeScript tree-sitter modes."
+  (let ((lang (treesit-language-at (point-min))))
+    (unless (seq-some
+             (lambda (level)
+               (memq 'string-interpolation level))
+             treesit-font-lock-feature-list)
+      ;; Mutate a buffer-local copy, not the shared global list, so
+      ;; the first JS/TS buffer does not alter defaults session-wide.
+      (let ((flist (copy-tree treesit-font-lock-feature-list)))
+        (setf (nth 1 flist)
+              (append (nth 1 flist) '(string-interpolation)))
+        (setq-local treesit-font-lock-feature-list flist)))
+    (setq-local treesit-font-lock-settings
+                (append
+                 treesit-font-lock-settings
+                 (treesit-font-lock-rules
+                  :language lang
+                  :feature 'string-interpolation
+                  :override t
+                  '((template_substitution
+                     (identifier)
+                     @font-lock-variable-use-face)))))
+    (treesit-font-lock-recompute-features)))
+
 (use-package js
   :ensure nil
   :custom
   (js-indent-level 2)
   :config
-  (defun sw-js-font-lock-setup ()
-    "Add font-lock rules for template literal interpolations.
-Works for both JS and TypeScript tree-sitter modes."
-    (let ((lang (treesit-language-at (point-min))))
-      (unless (seq-some
-               (lambda (level)
-                 (memq 'string-interpolation level))
-               treesit-font-lock-feature-list)
-        ;; Mutate a buffer-local copy, not the shared global list, so
-        ;; the first JS/TS buffer does not alter defaults session-wide.
-        (let ((flist (copy-tree treesit-font-lock-feature-list)))
-          (setf (nth 1 flist)
-                (append (nth 1 flist) '(string-interpolation)))
-          (setq-local treesit-font-lock-feature-list flist)))
-      (setq-local treesit-font-lock-settings
-                  (append
-                   treesit-font-lock-settings
-                   (treesit-font-lock-rules
-                    :language lang
-                    :feature 'string-interpolation
-                    :override t
-                    '((template_substitution
-                       (identifier)
-                       @font-lock-variable-use-face)))))
-      (treesit-font-lock-recompute-features)))
-
   (add-hook 'js-ts-mode-hook #'sw-js-font-lock-setup))
 
 (use-package typescript-ts-mode
@@ -378,16 +394,16 @@ Works for both JS and TypeScript tree-sitter modes."
 
 ;;; SQL
 
+(defun sw-sql-repl-toggle ()
+  "Toggle a SQL REPL window."
+  (interactive)
+  (sw-toggle-window (sql-find-sqli-buffer) #'sql-product-interactive))
+
 (use-package sql
   :ensure nil
   :mode (("\\.sql\\'"   . sql-mode)
          ("\\.mysql\\'" . sql-mode)
-         ("\\.pgsql\\'" . sql-mode))
-  :config
-  (defun sw-sql-repl-toggle ()
-    "Toggle a SQL REPL window."
-    (interactive)
-    (sw-toggle-window (sql-find-sqli-buffer) #'sql-product-interactive)))
+         ("\\.pgsql\\'" . sql-mode)))
 
 ;;; Emacs Lisp
 

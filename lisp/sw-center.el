@@ -38,7 +38,7 @@
 (define-minor-mode sw-center-mode
   "Center buffer text with left and right window margins.
 Margins are removed when the frame has side-by-side windows."
-  :global t :lighter nil
+  :global t :lighter nil :group 'convenience
   (if sw-center-mode
       (progn
         (add-hook 'window-configuration-change-hook #'sw-center--update)

@@ -7,6 +7,17 @@
 
 (require 'sw-commands)
 
+;; Commands of the modules init.el loads before this one
+(declare-function sw-eat-backward-kill-word "sw-eat" ())
+(declare-function sw-eat-interrupt "sw-eat" ())
+(declare-function sw-eat-passthrough-toggle "sw-eat" ())
+(declare-function sw-eat-yank "sw-eat" ())
+(declare-function sw-eat-zsh-history-pick "sw-eat" ())
+(declare-function sw-format-region "sw-programming" ())
+(declare-function sw-highlight-symbol-at-point "sw-evil" ())
+(declare-function sw-search-next "sw-evil" ())
+(declare-function sw-search-previous "sw-evil" ())
+
 ;;; Which-key for discoverability
 
 (use-package which-key
@@ -30,7 +41,7 @@
 
 (define-minor-mode sw-leader-mode
   "Global minor mode providing SPC as leader key."
-  :global t :lighter nil
+  :global t :lighter nil :group 'convenience
   :keymap (make-sparse-keymap))
 
 (sw-leader-mode 1)
