@@ -8,9 +8,12 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'ert)
 (require 'seq)
 (require 'pcase)
+
+(declare-function sw-claude--read-options "sw-claude" (&optional exclude))
 
 (defconst sw-claude-test--file (or load-file-name buffer-file-name)
   "This file, for the fresh Emacs to load.")
@@ -92,6 +95,48 @@ commands of the menus, and those of either that are not defined."
     (should (memq 'sw-claude-with-options menus))
     (should (memq 'sw-claude-trace-follow menus))
     (should-not undefined)))
+
+(defun sw-claude-test--read-options (inputs &optional exclude)
+  "Return what `sw-claude--read-options' reads from INPUTS, and its prompts.
+EXCLUDE as it takes it.  A list of the options, then of a (PROMPT .
+CANDIDATES) for each time it asked."
+  ;; Not at the top of the file, which the fresh Emacs loads too
+  (require 'sw-claude)
+  (let (asked)
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (prompt table &rest _)
+                 (push (cons prompt (all-completions "" table)) asked)
+                 (pop inputs))))
+      (let ((options (sw-claude--read-options exclude)))
+        (should-not inputs)
+        (list options (nreverse asked))))))
+
+(ert-deftest sw-claude-test-read-several-options ()
+  (pcase-let ((`(,options ,asked)
+               (sw-claude-test--read-options
+                '("ssh-agent" "extra-dirs" "- start -"))))
+    (should (equal options '("ssh-agent" "extra-dirs")))
+    (should (equal (mapcar #'car asked)
+                   '("Session options: "
+                     "Session options (ssh-agent): "
+                     "Session options (ssh-agent, extra-dirs): ")))
+    ;; Starting comes first each time, and what is chosen is gone
+    (pcase-dolist (`(,_ . ,candidates) asked)
+      (should (equal (car candidates) "- start -")))
+    (should (member "ssh-agent" (cdr (nth 0 asked))))
+    (should-not (member "ssh-agent" (cdr (nth 1 asked))))
+    (should (member "extra-dirs" (cdr (nth 1 asked))))
+    (should-not (member "extra-dirs" (cdr (nth 2 asked))))))
+
+(ert-deftest sw-claude-test-read-no-option ()
+  (dolist (input '("" "- start -"))
+    (should-not (car (sw-claude-test--read-options (list input))))))
+
+(ert-deftest sw-claude-test-read-options-excluded ()
+  (pcase-let ((`(,_ ,asked)
+               (sw-claude-test--read-options '("model" "") '("worktree"))))
+    (pcase-dolist (`(,_ . ,candidates) asked)
+      (should-not (member "worktree" candidates)))))
 
 (provide 'sw-claude-test)
 ;;; sw-claude-test.el ends here
