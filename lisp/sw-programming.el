@@ -304,7 +304,8 @@ as in return\"text\", is left alone."
 
 (use-package go-ts-mode
   :ensure nil
-  :mode "\\.go\\'"
+  ;; go.mod would open in the mode of Modula-2
+  :mode ("\\.go\\'" ("/go\\.mod\\'" . go-mod-ts-mode))
   :custom
   (go-ts-mode-indent-offset 4)
   :hook (go-ts-mode . (lambda () (setq-local indent-tabs-mode t))))

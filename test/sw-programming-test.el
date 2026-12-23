@@ -80,5 +80,12 @@ Return the line after, or the message of the user error."
                (assoc-default "node" interpreter-mode-alist #'string-match-p))
               'js-ts-mode)))
 
+(ert-deftest sw-programming-test-go-mod-mode ()
+  (dolist (case '(("/src/go.mod" . go-mod-ts-mode)
+                  ("/src/main.go" . go-ts-mode)
+                  ("/src/Lib.mod" . m2-mode)))
+    (should (eq (assoc-default (car case) auto-mode-alist #'string-match-p)
+                (cdr case)))))
+
 (provide 'sw-programming-test)
 ;;; sw-programming-test.el ends here
