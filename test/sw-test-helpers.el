@@ -4,11 +4,26 @@
 ;; Temporary directories and git repositories for the tests, the
 ;; repositories cut off from the host's git config and from any
 ;; repository the tests run in, fake programs in place of the real
-;; ones, and a process that ends as the launcher of a Claude session.
+;; ones, a process that ends as the launcher of a Claude session, and
+;; the loading of modules without their packages.
 
 ;;; Code:
 
 (require 'ert)
+(require 'warnings)
+
+(defvar use-package-always-defer)
+(defvar use-package-ensure-function)
+
+(defun sw-test-require (module)
+  "Load MODULE with its packages deferred, as the config does.
+None is installed, they are not on the load path of the tests."
+  (let ((use-package-always-defer t)
+        (use-package-ensure-function #'ignore)
+        ;; Its :ensure recipes, of elpaca, mean nothing to use-package alone
+        (warning-suppress-log-types (cons '(use-package)
+                                          warning-suppress-log-types)))
+    (require module)))
 
 (defconst sw-test-git-environment
   '("GIT_CONFIG_GLOBAL=/dev/null"

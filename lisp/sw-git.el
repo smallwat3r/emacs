@@ -24,11 +24,12 @@ OLD-FACE and NEW-FACE the face plists."
       (goto-char content)
       (while (< (point) end)
         ;; Diff prefix determines which counters apply:
-        ;; -/space/\ show old, +/space/\ show new.
+        ;; -/space show old, +/space show new.  \ starts what git says
+        ;; of the line before, that it has no newline: neither.
         (let* ((ch (char-after))
-               (old-p (memq ch '(?- ?\s ?\\)))
-               (new-p (memq ch '(?+ ?\s ?\\))))
-          (when (or old-p new-p)
+               (old-p (memq ch '(?- ?\s)))
+               (new-p (memq ch '(?+ ?\s))))
+          (when (or old-p new-p (eq ch ?\\))
             (let* ((str
                     (concat
                      (if old-p (propertize (format fmt old) 'face old-face)
@@ -82,6 +83,7 @@ OLD-FACE and NEW-FACE the face plists."
 ;;   removed (-): old number only, in magit-diff-removed color
 ;;   added   (+): new number only, in magit-diff-added color
 ;;   context ( ): both numbers
+;;   no newline at end of file (\): none
 ;;
 ;; Column width is uniform across all hunks. Overlays are
 ;; tagged with `sw-diff-lnum' for bulk removal on refresh.

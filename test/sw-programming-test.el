@@ -1,28 +1,18 @@
 ;;; sw-programming-test.el --- Tests of sw-programming -*- lexical-binding: t -*-
 
 ;;; Commentary:
-;; Run with `make test'.  The module is loaded with its packages
-;; deferred, as the config does, and with use-package installing
-;; nothing: the packages are not on the load path of the tests.
+;; Run with `make test'.
 
 ;;; Code:
 
 (require 'ert)
 (require 'python)
 (require 'sw-test-helpers)
-(require 'warnings)
 
-(defvar use-package-always-defer)
-(defvar use-package-ensure-function)
 (declare-function sw-format-region "sw-programming" ())
 (declare-function sw-python-toggle-fstring "sw-programming" ())
 
-(let ((use-package-always-defer t)
-      (use-package-ensure-function #'ignore)
-      ;; Its :ensure recipes, of elpaca, mean nothing to use-package alone
-      (warning-suppress-log-types (cons '(use-package)
-                                        warning-suppress-log-types)))
-  (require 'sw-programming))
+(sw-test-require 'sw-programming)
 
 (defun sw-programming-test--toggle (text)
   "Toggle the f-string at the | of TEXT, a line of Python.
