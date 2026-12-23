@@ -206,6 +206,9 @@ For `eat-exec-hook'."
   (eat-term-scrollback-size (* 4 1024 1024))
   (eat-enable-shell-integration nil)
   (eat-enable-shell-prompt-annotation nil)
+  ;; Whatever a terminal prints could otherwise change its directory, to a
+  ;; remote one too, which has TRAMP connect to that host
+  (eat-enable-directory-tracking nil)
   (eat-tramp-shells '(("ssh"    . "/bin/bash")
                       ("scp"    . "/bin/bash")
                       ("sshx"   . "/bin/bash")
