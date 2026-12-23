@@ -35,13 +35,13 @@
     (setq sw-first-input-hook nil)
     (remove-hook 'pre-command-hook #'sw--run-first-input)))
 
-(defun sw--run-first-file ()
+(defun sw--run-first-file (&rest _)
   "Run `sw-first-file-hook' once then remove trigger."
   (when sw-first-file-hook
+    (advice-remove 'after-find-file #'sw--run-first-file)
     (with-demoted-errors "sw-first-file-hook: %S"
       (run-hooks 'sw-first-file-hook))
-    (setq sw-first-file-hook nil)
-    (remove-hook 'find-file-hook #'sw--run-first-file)))
+    (setq sw-first-file-hook nil)))
 
 (defun sw--run-first-buffer (&rest _)
   "Run `sw-first-buffer-hook' once then remove trigger."
@@ -54,8 +54,15 @@
 (add-hook 'emacs-startup-hook
           (lambda ()
             (add-hook 'pre-command-hook #'sw--run-first-input)
-            (add-hook 'find-file-hook #'sw--run-first-file)
             (add-hook 'window-buffer-change-functions #'sw--run-first-buffer)))
+
+;; `after-find-file' sets the mode of a file, then runs `find-file-hook'.
+;; The modes of `sw-first-file-hook' act on both, so they have to be on
+;; before it.  `after-init-hook' comes before the files of the command line
+;; are opened, `emacs-startup-hook' after.
+(add-hook 'after-init-hook
+          (lambda ()
+            (advice-add 'after-find-file :before #'sw--run-first-file)))
 
 ;; Increase gc threshold during startup for faster loading
 ;; gcmh-mode (loaded in init.el) handles GC during idle time
