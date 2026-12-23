@@ -274,6 +274,12 @@ as in return\"text\", is left alone."
 
 ;; Virtual environment detection
 (use-package pet
+  :custom
+  ;; Only the project root and the parents of the file.  The default then
+  ;; searches the whole project with fd and git, and as pet does not cache
+  ;; what it did not find, it does so again for every tool it looks up.
+  (pet-find-file-functions '(pet-find-file-from-project-root
+                             pet-locate-dominating-file))
   ;; :init, not :config: with `use-package-always-defer' nothing loads
   ;; pet, so a :config add-hook would never be installed. The hook's
   ;; call to the autoloaded `pet-mode' is what pulls the package in.
