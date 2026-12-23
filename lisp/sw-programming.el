@@ -297,11 +297,7 @@ as in return\"text\", is left alone."
   (add-hook 'python-base-mode-hook
             (lambda ()
               (unless (file-remote-p default-directory)
-                (pet-mode)
-                (when-let* ((python (pet-executable-find "python")))
-                  ;; Eglot/basedpyright
-                  (setq-local eglot-workspace-configuration
-                              `(:basedpyright (:pythonPath ,python))))))))
+                (pet-mode)))))
 
 ;; Poetry lock files are TOML
 (add-to-list 'auto-mode-alist '("poetry\\.lock\\'" . conf-toml-mode))
