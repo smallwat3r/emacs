@@ -56,11 +56,9 @@
 Preserves *scratch* and *Messages* buffers."
   (interactive)
   (when (y-or-n-p "Kill all projects and buffers? ")
-    ;; Closing a workspace kills its buffers, leave them all to the loop
-    ;; below: a Claude session asked twice to end is cut short
-    (setq sw-workspace-buffer-alist nil)
-    (tab-bar-close-other-tabs)
-    (tab-bar-rename-tab "main")
+    ;; Leaves the buffers of the workspaces it closes to the loop below:
+    ;; a Claude session asked twice to end is cut short
+    (sw-workspace-start-over)
     ;; First, as the buffer this is called from can have query functions
     ;; of its own, which would be the ones suppressed below
     (switch-to-buffer (get-scratch-buffer-create))

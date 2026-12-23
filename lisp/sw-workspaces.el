@@ -118,35 +118,71 @@ Starts with only scratch buffer, single window, rooted at home directory."
     (delete-other-windows)
     (switch-to-buffer (get-scratch-buffer-create))))
 
+(defun sw-workspace--of-directory (dir name)
+  "Return the name of the workspace opened for DIR, or nil if there is none.
+One called NAME that was opened for no directory, but named by hand,
+is taken for it."
+  (let ((tabs (funcall tab-bar-tabs-function)))
+    (alist-get 'name
+               (or (seq-find (lambda (tab)
+                               (equal (alist-get 'sw-directory tab) dir))
+                             tabs)
+                   (seq-find (lambda (tab)
+                               (and (equal (alist-get 'name tab) name)
+                                    (not (alist-get 'sw-directory tab))))
+                             tabs)))))
+
+(defun sw-workspace--unused-name (dir name)
+  "Return NAME for a new workspace of DIR, one no other workspace has.
+As many of the parents of DIR as it takes go ahead of NAME."
+  (let ((names (sw-workspace--get-names))
+        (parents (cdr (nreverse (split-string dir "/" t)))))
+    (while (and parents (member name names))
+      (setq name (concat (pop parents) "/" name)))
+    (if (member name names) (sw-workspace--new-name) name)))
+
+(defun sw-workspace--open-directory (dir name)
+  "Switch to the workspace of DIR, return non-nil if it is a new one.
+A new one is called NAME, see `sw-workspace--unused-name'.  Its tab
+keeps DIR, so that a directory of the same name is not taken for it."
+  (let* ((dir (file-name-as-directory (expand-file-name dir)))
+         (existing (sw-workspace--of-directory dir name)))
+    (if existing
+        (tab-bar-switch-to-tab existing)
+      (let ((name (sw-workspace--unused-name dir name))
+            (tab-bar-new-tab-choice #'get-scratch-buffer-create))
+        (tab-bar-new-tab)
+        (tab-bar-rename-tab name)
+        (delete-other-windows)))
+    (setf (alist-get 'sw-directory (cdr (tab-bar--current-tab-find))) dir)
+    (not existing)))
+
 (defun sw-workspace-switch-to-project ()
   "Switch project, opening it in a dedicated workspace.
 If a workspace for the project already exists, switch to it."
   (interactive)
   (let* ((dir (project-prompt-project-dir))
-         (name (file-name-nondirectory (directory-file-name dir)))
-         (existing (member name (sw-workspace--get-names))))
-    (if existing
-        (tab-bar-switch-to-tab name)
-      (let* ((tab-bar-new-tab-choice #'get-scratch-buffer-create)
-             (pr (project-current nil dir))
-             (root (if pr (project-root pr) dir)))
-        (tab-bar-new-tab)
-        (tab-bar-rename-tab name)
-        (delete-other-windows)
-        (let ((default-directory root))
-          (project-find-file))))))
+         (name (file-name-nondirectory (directory-file-name dir))))
+    (when (sw-workspace--open-directory dir name)
+      (let* ((pr (project-current nil dir))
+             (default-directory (if pr (project-root pr) dir)))
+        (project-find-file)))))
 
 (defun sw-workspace-find-in-directory (dir name)
   "Find file in DIR, switching to or creating workspace NAME."
-  (let ((existing (member name (sw-workspace--get-names))))
-    (if existing
-        (tab-bar-switch-to-tab name)
-      (let ((tab-bar-new-tab-choice #'get-scratch-buffer-create))
-        (tab-bar-new-tab)
-        (tab-bar-rename-tab name)
-        (delete-other-windows)))
-    (let ((default-directory dir))
-      (project-find-file))))
+  (sw-workspace--open-directory dir name)
+  (let ((default-directory dir))
+    (project-find-file)))
+
+(defun sw-workspace-start-over ()
+  "Close every workspace but the current one, which becomes main.
+Their buffers are left alone, and main is that of no project."
+  ;; Closing a workspace kills the buffers listed as its own
+  (setq sw-workspace-buffer-alist nil)
+  (tab-bar-close-other-tabs)
+  (tab-bar-rename-tab "main")
+  (setf (alist-get 'sw-directory (cdr (tab-bar--current-tab-find)) nil t)
+        nil))
 
 (defun sw-workspace-find-dotfiles ()
   "Find file in dotfiles directory, with dedicated workspace."

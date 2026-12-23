@@ -10,6 +10,8 @@
 
 (require 'ert)
 (require 'cl-lib)
+;; Loaded later it would define again what the tests replace of it
+(require 'project)
 (require 'seq)
 (require 'subr-x)
 (require 'sw-workspaces)
@@ -170,6 +172,85 @@ Return the workspace and the buffer this leads to."
     (get-buffer-create (concat sw-workspaces-test--buffer-prefix "none"))
     (should (equal (sw-workspaces-test--switch-globally "none")
                    '("main" "none")))))
+
+;;; Projects
+
+(defun sw-workspaces-test--open-project (dir)
+  "Switch to the project in DIR, return its workspace.
+In a list, with the directory a file was asked for in, if it was."
+  (let (asked)
+    (cl-letf (((symbol-function 'project-prompt-project-dir)
+               (lambda (&rest _) dir))
+              ((symbol-function 'project-find-file)
+               (lambda (&rest _) (interactive) (setq asked default-directory))))
+      (sw-workspace-switch-to-project))
+    (cons (sw-workspace--current-name) (and asked (list asked)))))
+
+(ert-deftest sw-workspaces-test-project-has-one-workspace ()
+  (sw-workspaces-test--in-main
+    (should (equal (sw-workspaces-test--open-project "/nowhere/a/api/")
+                   '("api" "/nowhere/a/api/")))
+    (tab-bar-switch-to-tab "main")
+    ;; However its directory is written
+    (should (equal (sw-workspaces-test--open-project "/nowhere/a/api")
+                   '("api")))
+    (should (equal (sw-workspace--get-names) '("main" "api")))
+    ;; Also once it has another name
+    (tab-bar-rename-tab "backend")
+    (tab-bar-switch-to-tab "main")
+    (should (equal (sw-workspaces-test--open-project "/nowhere/a/api/")
+                   '("backend")))
+    ;; Not once it is closed
+    (tab-bar-close-tab)
+    (should (equal (sw-workspaces-test--open-project "/nowhere/a/api/")
+                   '("api" "/nowhere/a/api/")))))
+
+(ert-deftest sw-workspaces-test-projects-of-the-same-name ()
+  (sw-workspaces-test--in-main
+    (dolist (case '(("/nowhere/a/api/" . "api")
+                    ("/nowhere/b/api/" . "b/api")
+                    ("/elsewhere/b/api/" . "elsewhere/b/api")))
+      (should (equal (sw-workspaces-test--open-project (car case))
+                     (list (cdr case) (car case)))))
+    ;; Each is found again
+    (should (equal (sw-workspaces-test--open-project "/nowhere/a/api/")
+                   '("api")))
+    (should (equal (sw-workspaces-test--open-project "/nowhere/b/api/")
+                   '("b/api")))))
+
+(ert-deftest sw-workspaces-test-workspace-named-by-hand ()
+  ;; The first project of that name takes it
+  (sw-workspaces-test--in-main
+    (sw-workspace-new)
+    (tab-bar-rename-tab "api")
+    (should (equal (sw-workspaces-test--open-project "/nowhere/a/api/")
+                   '("api")))
+    (should (equal (sw-workspaces-test--open-project "/nowhere/b/api/")
+                   '("b/api" "/nowhere/b/api/")))))
+
+(ert-deftest sw-workspaces-test-start-over ()
+  (sw-workspaces-test--in-main
+    (let ((other (sw-workspaces-test--show "other")))
+      (sw-workspaces-test--open-project "/nowhere/a/api/")
+      (sw-workspace-start-over)
+      (should (equal (sw-workspace--get-names) '("main")))
+      (should (buffer-live-p other))
+      ;; What is left is not the workspace of the project any more
+      (should (equal (sw-workspaces-test--open-project "/nowhere/a/api/")
+                     '("api" "/nowhere/a/api/"))))))
+
+(ert-deftest sw-workspaces-test-find-in-directory ()
+  (sw-workspaces-test--in-main
+    (let (asked)
+      (cl-letf (((symbol-function 'project-find-file)
+                 (lambda (&rest _) (interactive) (push default-directory asked))))
+        (sw-workspace-find-in-directory "/nowhere/dotfiles/" "dotfiles")
+        (tab-bar-switch-to-tab "main")
+        (sw-workspace-find-in-directory "/nowhere/dotfiles/" "dotfiles"))
+      ;; A file is asked for each time
+      (should (equal asked '("/nowhere/dotfiles/" "/nowhere/dotfiles/")))
+      (should (equal (sw-workspace--current-name) "dotfiles"))
+      (should (equal (sw-workspace--get-names) '("main" "dotfiles"))))))
 
 (ert-deftest sw-workspaces-test-tabline-leaves-out-made-up-names ()
   (should (equal (substring-no-properties
