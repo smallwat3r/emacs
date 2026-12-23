@@ -15,6 +15,11 @@
   (org-directory sw-org-directory)
   (org-default-notes-file (expand-file-name "notes.org" sw-org-directory))
 
+  ;; Link types.  Of the default ones, ol-gnus and ol-eww load all of Gnus
+  ;; with the first org file, and the others left out are of mail and chat
+  ;; clients
+  (org-modules '(ol-doi ol-bibtex ol-docview ol-info))
+
   ;; Display
   (org-startup-indented t)
   (org-startup-folded 'content)
