@@ -5,6 +5,8 @@
 
 ;;; Code:
 
+(declare-function pet-executable-find "pet" (executable &optional search-globally))
+
 (use-package eglot
   :ensure nil
   :commands (eglot-code-actions eglot-rename
@@ -54,17 +56,42 @@
               (lambda (&rest _)
                 (not (file-remote-p default-directory)))))
 
-;; Warn about missing LSP servers when their mode loads
-(dolist (entry '((python . "basedpyright-langserver")
-                 (rust-ts-mode . "rust-analyzer")
-                 (go-ts-mode . "gopls")
-                 (typescript-ts-mode . "typescript-language-server")
-                 (sh-script . "bash-language-server")))
-  (let ((feature (car entry))
-        (server (cdr entry)))
-    (with-eval-after-load feature
-      (unless (executable-find server)
-        (warn "LSP server '%s' not found in PATH" server)))))
+;;; Missing servers
+
+(defvar sw-eglot-servers
+  '((python-ts-mode . "basedpyright-langserver")
+    (rust-ts-mode . "rust-analyzer")
+    (go-ts-mode . "gopls")
+    (typescript-ts-mode . "typescript-language-server")
+    (tsx-ts-mode . "typescript-language-server")
+    (js-ts-mode . "typescript-language-server")
+    (bash-ts-mode . "bash-language-server")
+    (terraform-mode . "terraform-ls"))
+  "The LSP server of each mode that starts eglot.")
+
+(defvar sw-eglot--servers-warned nil
+  "The servers a warning has already said are missing.")
+
+(defun sw-eglot-warn-missing-server ()
+  "Warn that the LSP server of the current mode is missing, once for each.
+For the hook of the mode.  Its library says less, as Org loads those of
+its Babel languages with the first org file."
+  (when-let* ((server (alist-get major-mode sw-eglot-servers))
+              ((not (member server sw-eglot--servers-warned)))
+              ;; No server is started there
+              ((not (file-remote-p default-directory)))
+              ;; pet also finds the one of a virtualenv
+              ((not (if (bound-and-true-p pet-mode)
+                        (pet-executable-find server)
+                      (executable-find server)))))
+    (push server sw-eglot--servers-warned)
+    ;; Not `warn', init.el hides its type
+    (display-warning 'sw-eglot
+                     (format "LSP server %s not found in PATH" server))))
+
+(dolist (entry sw-eglot-servers)
+  (add-hook (intern (format "%s-hook" (car entry)))
+            #'sw-eglot-warn-missing-server))
 
 ;; Consult integration for eglot
 (use-package consult-eglot
