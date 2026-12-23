@@ -60,10 +60,11 @@
         (concat "rg --null --line-buffered --color=never --max-columns=1000 "
                 "--path-separator / --smart-case --no-heading --line-number "
                 "--hidden --glob !.git"))
-  ;; Optimized fd args (fdfind on Debian/Ubuntu, fd elsewhere)
+  ;; Optimized fd args (fdfind on Debian/Ubuntu, fd elsewhere).  Without
+  ;; --full-path, an input with a / in it matches nothing.
   (setq consult-fd-args
         `(,(if (executable-find "fdfind") "fdfind" "fd")
-          "--color=never" "--hidden" "--exclude" ".git"))
+          "--full-path" "--color=never" "--hidden" "--exclude" ".git"))
   (setq consult-async-split-style 'semicolon)
   ;; Hide line number prefix in consult-line, keep syntax highlighting
   (advice-add 'consult--line-fontify :around
