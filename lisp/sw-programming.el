@@ -85,12 +85,15 @@ Runs after `treesit-major-mode-setup'."
   "Flags of prettier for JavaScript: 120 columns, unless the project says other.
 Without the second, they would go before the config of the project.")
 
+(defconst sw-shfmt-flags '("-i" "2" "-ci" "-bn")
+  "Flags of shfmt: 2 spaces, switch cases indented, operators first on a line.")
+
 (use-package apheleia
   :commands apheleia-format-buffer
   :config
-  ;; Keep formatter flags in sync with `sw-region-formatters' below
+  ;; The flags are those of `sw-region-formatters' too
   (setf (alist-get 'shfmt apheleia-formatters)
-        '("shfmt" "-i" "2" "-ci" "-bn" "-"))
+        `("shfmt" ,@sw-shfmt-flags "-"))
   (setf (alist-get 'prettier-javascript apheleia-formatters)
         (append (alist-get 'prettier-javascript apheleia-formatters)
                 sw-prettier-js-flags))
@@ -101,8 +104,7 @@ Without the second, they would go before the config of the project.")
   (setf (alist-get 'bash-ts-mode apheleia-mode-alist) 'shfmt)
   (setf (alist-get 'sh-mode apheleia-mode-alist) 'shfmt))
 
-;; Region formatters by mode (mirrors the apheleia config above,
-;; keep flags in sync when changing either)
+;; Region formatters by mode, those of the apheleia config above
 (defvar sw-region-formatters
   (let (alist)
     (dolist (entry
@@ -111,7 +113,7 @@ Without the second, they would go before the config of the project.")
                ((go-mode go-ts-mode)
                 "gofmt")
                ((sh-mode bash-ts-mode)
-                "shfmt" "-i" "2" "-ci" "-bn" "-")
+                "shfmt" ,@sw-shfmt-flags "-")
                ((js-mode js-ts-mode)
                 "prettier" "--stdin-filepath" "file.js" ,@sw-prettier-js-flags)
                ((typescript-ts-mode)
