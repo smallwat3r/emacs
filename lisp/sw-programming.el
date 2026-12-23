@@ -80,14 +80,20 @@ Runs after `treesit-major-mode-setup'."
 
 ;;; Formatting
 
+(defconst sw-prettier-js-flags
+  '("--print-width=120" "--config-precedence=file-override")
+  "Flags of prettier for JavaScript: 120 columns, unless the project says other.
+Without the second, they would go before the config of the project.")
+
 (use-package apheleia
   :commands apheleia-format-buffer
   :config
   ;; Keep formatter flags in sync with `sw-region-formatters' below
   (setf (alist-get 'shfmt apheleia-formatters)
         '("shfmt" "-i" "2" "-ci" "-bn" "-"))
-  (setf (alist-get 'prettier-js apheleia-formatters)
-        '("prettier" "--stdin-filepath" filepath "--print-width" "120"))
+  (setf (alist-get 'prettier-javascript apheleia-formatters)
+        (append (alist-get 'prettier-javascript apheleia-formatters)
+                sw-prettier-js-flags))
 
   ;; Mode associations
   (setf (alist-get 'python-ts-mode apheleia-mode-alist) '(ruff-isort ruff))
@@ -100,14 +106,14 @@ Runs after `treesit-major-mode-setup'."
 (defvar sw-region-formatters
   (let (alist)
     (dolist (entry
-             '(((python-mode python-ts-mode)
+             `(((python-mode python-ts-mode)
                 "ruff" "format" "-")
                ((go-mode go-ts-mode)
                 "gofmt")
                ((sh-mode bash-ts-mode)
                 "shfmt" "-i" "2" "-ci" "-bn" "-")
                ((js-mode js-ts-mode)
-                "prettier" "--stdin-filepath" "file.js")
+                "prettier" "--stdin-filepath" "file.js" ,@sw-prettier-js-flags)
                ((typescript-ts-mode)
                 "prettier" "--stdin-filepath" "file.ts")
                ((tsx-ts-mode)
