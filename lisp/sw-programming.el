@@ -147,6 +147,11 @@ For Python, handles indented code by dedenting before formatting."
      (formatter
       (let* ((cmd (car formatter))
              (args (cdr formatter))
+             ;; Not the indentation of a line the region stops short of
+             (end (save-excursion
+                    (goto-char end)
+                    (skip-chars-backward " \t" beg)
+                    (if (bolp) (point) end)))
              (input (buffer-substring-no-properties beg end))
              (indent (sw-string-common-indent input))
              (dedented (sw-string-reindent input indent ""))
@@ -175,7 +180,13 @@ For Python, handles indented code by dedenting before formatting."
             (save-excursion
               (delete-region beg end)
               (goto-char beg)
-              (insert (sw-string-reindent output "" indent))
+              ;; Formatters end their output with a newline, even when
+              ;; the region has none
+              (insert (sw-string-reindent
+                       (if (string-suffix-p "\n" input)
+                           output
+                         (string-remove-suffix "\n" output))
+                       "" indent))
               (message "Formatted region (%s)" cmd))
           (message "%s failed: %s" cmd (or err-msg "unknown error")))))
      ((and (fboundp 'eglot-managed-p) (eglot-managed-p))

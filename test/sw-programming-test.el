@@ -9,10 +9,12 @@
 
 (require 'ert)
 (require 'python)
+(require 'sw-test-helpers)
 (require 'warnings)
 
 (defvar use-package-always-defer)
 (defvar use-package-ensure-function)
+(declare-function sw-format-region "sw-programming" ())
 (declare-function sw-python-toggle-fstring "sw-programming" ())
 
 (let ((use-package-always-defer t)
@@ -69,6 +71,59 @@ Return the line after, or the message of the user error."
                   ("x = 1 |+ 2" . "Not in a string")))
     (ert-info ((car case))
       (should (equal (sw-programming-test--toggle (car case)) (cdr case))))))
+
+;;; Formatting a region
+
+(defun sw-programming-test--python-buffer (text)
+  "Fill the current buffer, in Python mode, with TEXT.
+The region goes from the first | of TEXT to the second."
+  (let ((python-indent-guess-indent-offset nil))
+    (delay-mode-hooks (python-mode)))
+  (insert text)
+  (goto-char (point-min))
+  (search-forward "|")
+  (delete-char -1)
+  (push-mark (point) t t)
+  (search-forward "|")
+  (delete-char -1))
+
+(defun sw-programming-test--format (text)
+  "Return TEXT with its region formatted, from its first | to its second.
+The formatter puts spaces around each =, and as the real ones do ends
+what it returns with a newline, and fails on what starts indented."
+  (sw-test-with-fake-program "ruff"
+      "awk '/^ / && NR == 1 { exit 2 } { gsub(/=/, \" = \"); print }'"
+    (with-temp-buffer
+      (let ((transient-mark-mode t)
+            (inhibit-message t))
+        (sw-programming-test--python-buffer text)
+        (sw-format-region)
+        (buffer-string)))))
+
+(ert-deftest sw-programming-test-format-region ()
+  (dolist (case '(("|a=1\nb=2\n|c=3\n" . "a = 1\nb = 2\nc=3\n")
+                  ;; Not a line more when the region ends before a newline
+                  ("|a=1\nb=2|\nc=3\n" . "a = 1\nb = 2\nc=3\n")
+                  ("|a=1|" . "a = 1")
+                  ;; Nor is the indentation it ends in lost
+                  ("if x:\n|    a=1\n    |b=2\n" . "if x:\n    a = 1\n    b=2\n")
+                  ;; Formatted as if it were not indented
+                  ("if x:\n|    a=1\n\n      b=2\n|"
+                   . "if x:\n    a = 1\n\n      b = 2\n")
+                  ("if x:\n    |a=1|\n" . "if x:\n    a = 1\n")))
+    (ert-info ((format "%S" (car case)))
+      (should (equal (sw-programming-test--format (car case)) (cdr case))))))
+
+(ert-deftest sw-programming-test-format-region-that-fails ()
+  (sw-test-with-fake-program "ruff" "echo half; echo 'no good' >&2; exit 2"
+    (with-temp-buffer
+      (let ((transient-mark-mode t)
+            (inhibit-message t))
+        (sw-programming-test--python-buffer "|a=(\n|b=2\n")
+        (should (equal (sw-format-region) "ruff failed: no good"))
+        (should (equal (buffer-string) "a=(\nb=2\n"))))))
+
+;;; Modes
 
 (ert-deftest sw-programming-test-javascript-mode ()
   (dolist (file '("a.js" "a.jsx" "a.mjs" "a.cjs"))
