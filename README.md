@@ -30,7 +30,7 @@ Run `make` to see available commands:
 $ make
   help       Show this help
   link       Symlink this directory to ~/.emacs.d
-  check      Smoke test: load config and activate deferred modes in batch
+  check      Smoke test: load config, its deferred modes and its leader keys
   test       Run the ERT tests in batch, without loading the config
   compile    Byte-compile each file on its own, fail on unknown sw- symbols
   clean      Remove all installed packages
