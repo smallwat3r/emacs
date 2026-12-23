@@ -5,8 +5,12 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'ert)
+(require 'sw-test-helpers)
 (require 'sw-commands)
+(require 'sw-workspaces)
+(require 'sw-claude)
 
 (defun sw-commands-test--killed (text)
   "Return what `sw-backward-kill-word' would kill at the end of TEXT."
@@ -37,6 +41,47 @@
   ;; Letters outside ASCII are dropped
   (should (equal (sw-notes--slug "Café") "caf"))
   (should (equal (sw-notes--slug "!!!") "")))
+
+;;; Killing everything
+
+(defun sw-commands-test--kill-all (from)
+  "Kill all buffers with a Claude session running, return its launcher.
+FROM is where the command is run: `session' for the buffer of the
+session, `workspace' for another workspace than that of the session,
+else another buffer of the same workspace."
+  (let* ((inhibit-message t)
+         (sw-workspace-buffer-alist nil)
+         (session (get-buffer-create "*claude:/tmp/:default*"))
+         (launcher (sw-test-start-launcher session)))
+    (set-frame-parameter nil 'tabs nil)
+    (tab-bar-rename-tab "main")
+    (switch-to-buffer session)
+    (sw-claude--watch-session)
+    (sw-workspace--track-buffer (selected-frame))
+    (pcase from
+      ('session)
+      ('workspace (sw-workspace-new))
+      (_ (switch-to-buffer (get-buffer-create "sw-commands-test"))))
+    (cl-letf (((symbol-function 'y-or-n-p) #'always))
+      (sw-kill-all-projects-and-buffers))
+    launcher))
+
+(ert-deftest sw-commands-test-kill-all-ends-sessions-through-the-launcher ()
+  (dolist (from '(session workspace buffer))
+    (ert-info ((format "From %s" from))
+      (let* ((launcher (sw-commands-test--kill-all from))
+             (session (process-buffer launcher)))
+        (unwind-protect
+            (progn
+              ;; Kept until the launcher is done
+              (should (buffer-live-p session))
+              (should (sw-test-launcher-told-p launcher))
+              (should-not (get-buffer "sw-commands-test"))
+              (should (equal (sw-workspace--get-names) '("main"))))
+          (when (process-live-p launcher)
+            (delete-process launcher))
+          (when (buffer-live-p session)
+            (kill-buffer session)))))))
 
 (provide 'sw-commands-test)
 ;;; sw-commands-test.el ends here

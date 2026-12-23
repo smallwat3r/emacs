@@ -3,8 +3,8 @@
 ;;; Commentary:
 ;; Temporary directories and git repositories for the tests, the
 ;; repositories cut off from the host's git config and from any
-;; repository the tests run in, and fake programs in place of the
-;; real ones.
+;; repository the tests run in, fake programs in place of the real
+;; ones, and a process that ends as the launcher of a Claude session.
 
 ;;; Code:
 
@@ -82,6 +82,41 @@ new directory deleted after."
 See `sw-test-call-with-fake-program'."
   (declare (indent 2) (debug t))
   `(sw-test-call-with-fake-program ,name ,script (lambda () ,@body)))
+
+;;; The launcher of a Claude session
+
+(defconst sw-test-launcher-report "claude-airlock: told to end"
+  "What the process of `sw-test-start-launcher' says when it gets SIGTERM.")
+
+(defun sw-test-start-launcher (buffer)
+  "Start a stand-in for the launcher of a Claude session in BUFFER.
+Return its process, once it is ready for SIGTERM: it then says
+`sw-test-launcher-report' and exits, as the launcher ends a session."
+  (let ((process (make-process
+                  :name "sw-test-launcher"
+                  :buffer buffer
+                  :command (list "sh" "-c"
+                                 (format "trap 'echo \"%s\"; exit 0' TERM
+echo up; while :; do sleep 0.05; done" sw-test-launcher-report))
+                  :connection-type 'pipe
+                  :noquery t
+                  :sentinel #'ignore)))
+    (while (and (process-live-p process)
+                (zerop (buffer-size buffer)))
+      (accept-process-output process 0.1))
+    process))
+
+(defun sw-test-launcher-told-p (process)
+  "Non-nil if PROCESS, of `sw-test-start-launcher', was told to end.
+Waits for it to exit, and for what it said to reach its buffer: nil
+too when that buffer was killed before."
+  (with-timeout (5 nil)
+    (while (process-live-p process)
+      (accept-process-output process 0.1)))
+  (when-let* ((buffer (process-buffer process))
+              ((buffer-live-p buffer)))
+    (with-current-buffer buffer
+      (string-search sw-test-launcher-report (buffer-string)))))
 
 (provide 'sw-test-helpers)
 ;;; sw-test-helpers.el ends here

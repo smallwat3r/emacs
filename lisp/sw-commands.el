@@ -7,6 +7,7 @@
 
 (require 'sw-lib)
 (require 'sw-user)
+(require 'sw-workspaces)
 
 ;;; Buffer/File commands
 
@@ -55,16 +56,23 @@
 Preserves *scratch* and *Messages* buffers."
   (interactive)
   (when (y-or-n-p "Kill all projects and buffers? ")
+    ;; Closing a workspace kills its buffers, leave them all to the loop
+    ;; below: a Claude session asked twice to end is cut short
+    (setq sw-workspace-buffer-alist nil)
     (tab-bar-close-other-tabs)
     (tab-bar-rename-tab "main")
+    ;; First, as the buffer this is called from can have query functions
+    ;; of its own, which would be the ones suppressed below
+    (switch-to-buffer (get-scratch-buffer-create))
+    (delete-other-windows)
     ;; Kill all buffers except essential ones. Suppress query functions
     ;; so live-process buffers (REPLs, eglot) don't prompt mid-loop.
+    ;; Those local to a buffer still run: a Claude session ends through
+    ;; its launcher, which kills its buffer once done.
     (let ((kill-buffer-query-functions nil))
       (dolist (buf (buffer-list))
         (unless (member (buffer-name buf) '("*scratch*" "*Messages*"))
           (kill-buffer buf))))
-    (switch-to-buffer "*scratch*")
-    (delete-other-windows)
     (message "All projects and buffers killed")))
 
 ;;; Insert commands
