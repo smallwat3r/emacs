@@ -131,8 +131,11 @@ the primary font.")
 
 ;; Faster file-name-handler during startup
 (defvar sw-file-name-handler-alist file-name-handler-alist)
+;; Back before the files of the command line are opened: compressed ones need
+;; the handlers, and without them `recentf-mode' takes remote files for
+;; missing ones and forgets them
 (setq file-name-handler-alist nil)
-(add-hook 'emacs-startup-hook
+(add-hook 'after-init-hook
           (lambda ()
             (setq file-name-handler-alist sw-file-name-handler-alist)))
 
