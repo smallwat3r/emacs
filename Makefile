@@ -13,10 +13,14 @@ link: ## Symlink this directory to ~/.emacs.d
 	ln -s $(CURDIR) ~/.emacs.d
 	@echo "Linked $(CURDIR) -> ~/.emacs.d"
 
+# early-init.el turns garbage collection off, and in batch nothing turns it
+# on again: installing the packages would take more than 10GB of memory
 check: ## Smoke test: load config and activate deferred modes in batch
 	$(EMACS) --batch --init-directory=$(CURDIR) \
 		--eval '(setq debug-on-error t)' \
-		-l $(CURDIR)/early-init.el -l $(CURDIR)/init.el \
+		-l $(CURDIR)/early-init.el \
+		--eval '(setq gc-cons-threshold (* 64 1024 1024) gc-cons-percentage 0.1)' \
+		-l $(CURDIR)/init.el \
 		--eval '(elpaca-wait)' \
 		--eval '(setq recentf-save-file (make-temp-name "/tmp/check-recentf"))' \
 		--eval '(setq savehist-file (make-temp-name "/tmp/check-savehist"))' \
