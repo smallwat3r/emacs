@@ -159,6 +159,42 @@ arguments of `sw-claude--start' after the directory."
               (delete-process process))
             (kill-buffer buffer)))))))
 
+;;; Attaching a session in tmux
+
+(defun sw-claude-session-test--attached-as (name started &rest running)
+  "Return the instance that session NAME of a project is attached under.
+STARTED is the instance of the buffer it started in, nil if elsewhere.
+RUNNING are the instances of the buffers of the project."
+  (sw-test-with-temp-dir
+    (let* ((dir default-directory)
+           (buffers (mapcar (lambda (instance)
+                              (get-buffer-create
+                               (sw-claude--buffer-name dir instance)))
+                            running)))
+      (unwind-protect
+          (progn
+            (dolist (buffer buffers)
+              (make-process :name "sw-claude-session-test" :buffer buffer
+                            :command '("sleep" "10") :noquery t))
+            (sw-claude--attach-instance
+             (sw-claude--tmux-session-make
+              :name name :project dir :attached 0
+              :buffer-name (and started
+                                (sw-claude--buffer-name dir started)))))
+        (mapc #'kill-buffer buffers)))))
+
+(ert-deftest sw-claude-session-test-attach-instance ()
+  (should (equal (sw-claude-session-test--attached-as "p-fix" "fix") "fix"))
+  (should (equal (sw-claude-session-test--attached-as "p-fix" "fix" "other")
+                 "fix"))
+  (should (equal (sw-claude-session-test--attached-as "p-fix" nil) "p-fix"))
+  ;; Taken by a buffer that runs, then its name in tmux too
+  (should (equal (sw-claude-session-test--attached-as "p-fix" "fix" "fix")
+                 "p-fix"))
+  (should (equal (sw-claude-session-test--attached-as
+                  "p-fix" "fix" "fix" "p-fix" "p-fix-2")
+                 "p-fix-3")))
+
 ;;; Ending a session
 
 (defun sw-claude-session-test--call-with-session (fn)
