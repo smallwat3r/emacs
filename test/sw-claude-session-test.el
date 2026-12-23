@@ -13,6 +13,152 @@
 (require 'sw-test-helpers)
 (require 'sw-claude)
 
+;;; Starting a session
+
+(defun sw-claude-session-test--start (fn)
+  "Call FN, which starts a session, return how it does.
+A list of the settings it adds to the environment, then of the
+arguments of `sw-claude--start' after the directory."
+  (let ((before process-environment)
+        started)
+    (cl-letf (((symbol-function 'sw-claude--start)
+               (lambda (_dir &rest args)
+                 (setq started (list (cl-ldiff process-environment before)
+                                     args)))))
+      (funcall fn))
+    ;; For this one session alone
+    (should (eq process-environment before))
+    started))
+
+(defun sw-claude-session-test--with-options (&rest options)
+  "Return how a session with OPTIONS starts, its environment and arguments."
+  (sw-claude-session-test--start
+   (lambda () (sw-claude-with-options options))))
+
+(ert-deftest sw-claude-session-test-no-options ()
+  (dolist (tmux '(t nil))
+    (let ((sw-claude-tmux tmux))
+      (should (equal (sw-claude-session-test--with-options)
+                     `(nil (:tmux ,tmux)))))))
+
+(ert-deftest sw-claude-session-test-options-that-are-settings ()
+  (let ((sw-claude-tmux t))
+    ;; Each opens what it says and nothing more
+    (pcase-dolist (`(,option . ,settings) sw-claude-session-options)
+      (unless (and settings (symbolp settings))
+        (ert-info (option)
+          (should (equal (sw-claude-session-test--with-options option)
+                         (list (ensure-list settings) '(:tmux t)))))))
+    (should (equal (car (sw-claude-session-test--with-options
+                         "ssh-agent" "connectors"))
+                   '("CLAUDE_AIRLOCK_SSH_AGENT=1"
+                     "CLAUDE_AIRLOCK_CONNECTORS=1")))
+    ;; Without the filter it would ask about nothing
+    (should (member "CLAUDE_AIRLOCK_NET_FILTER=1"
+                    (car (sw-claude-session-test--with-options "net-ask"))))
+    (should (equal (sw-claude-session-test--with-options "no-tmux")
+                   '(nil (:tmux nil))))))
+
+(ert-deftest sw-claude-session-test-options-over-the-environment ()
+  ;; As the launcher gets them, of two settings the first counts
+  (cl-flet ((docker-socket (&rest options)
+              (let ((process-environment
+                     (append (car (apply #'sw-claude-session-test--with-options
+                                         options))
+                             process-environment)))
+                (shell-command-to-string
+                 "printf %s \"$CLAUDE_AIRLOCK_DOCKER_SOCKET\""))))
+    (let ((process-environment (cons "CLAUDE_AIRLOCK_DOCKER_SOCKET=0"
+                                     process-environment)))
+      (should (equal (docker-socket) "0"))
+      (should (equal (docker-socket "docker-socket") "1"))
+      (dolist (options '(("docker-socket" "docker-socket-full")
+                         ("docker-socket-full" "docker-socket")))
+        (should (equal (apply #'docker-socket options) "full"))))))
+
+(ert-deftest sw-claude-session-test-options-that-ask ()
+  (let ((sw-claude-tmux t)
+        (dirs '("/srv/one/" "/srv/two"))
+        (more '(t nil)))
+    (cl-letf (((symbol-function 'read-directory-name)
+               (lambda (&rest _) (pop dirs)))
+              ((symbol-function 'y-or-n-p) (lambda (_prompt) (pop more)))
+              ((symbol-function 'completing-read)
+               (lambda (prompt &rest _)
+                 (if (string-prefix-p "Model" prompt) "opus" "high"))))
+      (should (equal (car (sw-claude-session-test--with-options
+                           "model" "extra-dirs-read-only" "effort"))
+                     '("CLAUDE_AIRLOCK_EXTRA_DIRS_RO=/srv/one:/srv/two"
+                       "CLAUDE_AIRLOCK_MODEL=opus"
+                       "CLAUDE_AIRLOCK_EFFORT=high"))))))
+
+(ert-deftest sw-claude-session-test-worktree ()
+  (dolist (case '(("fix" . (:switches ("--worktree" "fix") :instance "fix"
+                            :ask-instance nil :tmux nil))
+                  ;; A name the session cannot have, or that Claude Code
+                  ;; gives, the name of the session is read then
+                  ("a:b" . (:switches ("--worktree" "a:b") :instance nil
+                            :ask-instance t :tmux nil))
+                  ("" . (:switches ("--worktree") :instance nil
+                         :ask-instance t :tmux nil))))
+    (ert-info ((format "%S" (car case)))
+      (should (equal (sw-claude-session-test--start
+                      (lambda ()
+                        (sw-claude-worktree (car case)
+                                            '("ssh-agent" "no-tmux"))))
+                     (list '("CLAUDE_AIRLOCK_SSH_AGENT=1") (cdr case))))))
+  ;; Nor can it have the name of another session of the project
+  (let ((taken (get-buffer-create
+                (sw-claude--buffer-name (sw-claude--project-dir) "fix"))))
+    (unwind-protect
+        (should (equal (cadr (sw-claude-session-test--start
+                              (lambda () (sw-claude-worktree "fix" '("no-tmux")))))
+                       '(:switches ("--worktree" "fix") :instance nil
+                         :ask-instance t :tmux nil)))
+      (kill-buffer taken))))
+
+(ert-deftest sw-claude-session-test-start ()
+  (sw-test-with-temp-dir
+    (let ((dir (file-name-as-directory (file-truename default-directory)))
+          (inhibit-message t)
+          made)
+      ;; Not with `let', which binds `features' as a lexical variable
+      (cl-letf (((symbol-value 'features) (cons 'eat features))
+                ((symbol-function 'sw-claude--check-launcher) #'ignore)
+                ((symbol-function 'sw-claude--setup-terminal) #'ignore)
+                ((symbol-function 'read-string) (lambda (&rest _) " second "))
+                ((symbol-function 'eat-make)
+                 (lambda (name _program _startfile &rest switches)
+                   (make-process :name name :buffer (format "*%s*" name)
+                                 :command '("sleep" "10") :noquery t)
+                   (push (list default-directory
+                               (getenv "CLAUDE_BUFFER_NAME")
+                               (getenv "CLAUDE_AIRLOCK_TMUX")
+                               switches)
+                         made))))
+        (unwind-protect
+            (let* ((first (sw-claude--start dir :switches '("--resume")
+                                            :tmux nil :display nil))
+                   ;; The project has one already, this one is named
+                   (second (sw-claude--start dir :tmux nil :display nil)))
+              (should (equal (mapcar #'sw-claude--instance-name
+                                     (list first second))
+                             '("default" "second")))
+              (should (equal (nreverse made)
+                             `((,dir ,(buffer-name first) "0" ("--resume"))
+                               (,dir ,(buffer-name second) "0" nil))))
+              (should-error (sw-claude--start dir :instance "second"
+                                              :display nil)
+                            :type 'user-error)
+              ;; One whose launcher is gone makes room
+              (delete-process (get-buffer-process first))
+              (sw-claude--kill-stale-buffers)
+              (should (equal (sw-claude--buffers-in dir) (list second))))
+          (dolist (buffer (sw-claude--buffers-in dir))
+            (when-let* ((process (get-buffer-process buffer)))
+              (delete-process process))
+            (kill-buffer buffer)))))))
+
 ;;; Ending a session
 
 (defun sw-claude-session-test--call-with-session (fn)
