@@ -139,7 +139,6 @@ OLD-FACE and NEW-FACE the face plists."
   ;; Update diff indicators as you type, not just on save
   (diff-hl-flydiff-mode 1)
   ;; Integration with magit
-  (add-hook 'magit-pre-refresh-hook #'diff-hl-magit-pre-refresh)
   (add-hook 'magit-post-refresh-hook #'diff-hl-magit-post-refresh))
 
 ;; Git time machine
