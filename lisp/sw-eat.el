@@ -128,9 +128,21 @@ shipped entries."
 
 ;;; TRAMP
 
+(defvar-local sw-eat--remote-prefix nil
+  "The TRAMP prefix of the host a terminal was started on, nil if local.
+Kept from the start of the terminal, as what it prints can change
+`default-directory'.")
+
 (defun sw-eat-find-file-handler (path)
-  "Open PATH in another window."
-  (when (and path (not (string-empty-p path)))
+  "Open PATH in another window, if on the host of this remote terminal.
+Whatever a terminal prints can call this, a file shown with cat too,
+so any other PATH is ignored.  PATH is compared as text, before TRAMP
+sees it: a name with several hops, as in /ssh:other|ssh:host:, passes
+for one of its last host, and TRAMP keeps its hops as proxies once it
+has parsed it."
+  (when (and sw-eat--remote-prefix
+             (stringp path)
+             (string-prefix-p (concat sw-eat--remote-prefix "/") path))
     (find-file-other-window path)))
 
 (defun sw-eat--tramp-init-string (prefix)
@@ -171,6 +183,7 @@ has printed something, through a one-shot buffer-local
               (_ (buffer-live-p buf))
               (prefix (file-remote-p default-directory)))
     (with-current-buffer buf
+      (setq sw-eat--remote-prefix prefix)
       (rename-buffer (sw-eat--buffer-for-dir default-directory) t)
       (setq-local eat-enable-shell-integration nil)
       (letrec ((init (lambda ()

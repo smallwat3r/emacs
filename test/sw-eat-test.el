@@ -8,6 +8,7 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'ert)
 (require 'seq)
 (require 'subr-x)
@@ -134,6 +135,33 @@ Return the standard output and the standard error, in a cons."
       ;; After what clear printed
       (should (string-suffix-p "xterm-256color\n"
                                (car (sw-eat-test--run shell "echo \"$TERM\"\n")))))))
+
+(defun sw-eat-test--opened (prefix path)
+  "Return what the find-file handler opens for PATH, nil if it refuses.
+PREFIX is that of the terminal, nil for a local one."
+  (let (opened)
+    (cl-letf (((symbol-function 'find-file-other-window)
+               (lambda (file &rest _) (setq opened file))))
+      (with-temp-buffer
+        ;; As the output of a terminal can make it
+        (setq default-directory "/ssh:host:/")
+        (setq sw-eat--remote-prefix prefix)
+        (sw-eat-find-file-handler path)))
+    opened))
+
+(ert-deftest sw-eat-test-find-file-handler ()
+  (dolist (path '("/ssh:host:/etc/hosts" "/ssh:host:/a b/c|d:e"))
+    (should (equal (sw-eat-test--opened "/ssh:host:" path) path)))
+  (dolist (path '(nil "" "/etc/hosts" "etc/hosts" "~/.profile"
+                  "/ssh:other:/etc/hosts" "/ssh:host.other:/etc/hosts"
+                  "/sudo::/etc/hosts" "/ssh:host:" "/ssh:host:relative"
+                  "/ssh:other|ssh:host:/etc/hosts"
+                  "/ssh:host|ssh:other:/etc/hosts"))
+    (ert-info ((format "%S" path))
+      (should-not (sw-eat-test--opened "/ssh:host:" path))))
+  ;; A local terminal opens nothing
+  (dolist (path '("/etc/hosts" "/ssh:host:/etc/hosts"))
+    (should-not (sw-eat-test--opened nil path))))
 
 (provide 'sw-eat-test)
 ;;; sw-eat-test.el ends here
