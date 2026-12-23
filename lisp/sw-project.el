@@ -15,10 +15,12 @@
   ;; Go directly to find-file when switching projects
   (project-switch-commands #'project-find-file)
   :config
-  ;; Add additional root markers (VC roots like .git are detected natively)
+  ;; Add additional root markers (VC roots like .git are detected natively).
+  ;; Eglot starts a server for each project, so the files that every crate or
+  ;; package of a repository has are not among them.  pyproject.toml is, as
+  ;; pet keeps one virtualenv for each project.
   (setq project-vc-extra-root-markers
-        '(".project" ".projectile" "Cargo.toml" "go.mod" "package.json"
-          "pyproject.toml")))
+        '(".project" ".projectile" "pyproject.toml")))
 
 ;; Auto-discover projects in these directories
 (defvar sw-project-directories '("~/code" "~/work" "~/dotfiles")
