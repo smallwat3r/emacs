@@ -38,3 +38,4 @@ eww/
 .DS_Store
 url/
 network-security.data
+*.txt
