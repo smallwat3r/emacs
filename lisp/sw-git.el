@@ -93,7 +93,9 @@ OLD-FACE and NEW-FACE the face plists."
   :custom
   ;; Performance
   (magit-refresh-status-buffer nil)
-  (magit-diff-refine-hunk 'all)
+  ;; Word-level changes of the selected hunk only, those of all hunks are
+  ;; most of the time a large diff takes to show
+  (magit-diff-refine-hunk t)
 
   ;; Display
   (magit-display-buffer-function #'magit-display-buffer-same-window-except-diff-v1)
