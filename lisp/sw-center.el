@@ -34,13 +34,18 @@ diff-hl shows its markers in the margin of the buffer."
        (let* ((target (or sw-center-width fill-column 100))
               (available (window-body-width w))
               (margin (if squash 0 (max 0 (/ (- available target) 2)))))
-         (sw-center--set-margins w margin)))
+         (sw-center--set-margins w margin)
+         ;; Splitting a window counts its margins as width it cannot give
+         ;; up, unless told that they can go
+         (set-window-parameter w 'min-margins '(0 . 0))))
      'no-mini)))
 
 (defun sw-center--clear ()
   "Remove centering margins from all windows."
   (walk-windows
-   (lambda (w) (sw-center--set-margins w 0))
+   (lambda (w)
+     (sw-center--set-margins w 0)
+     (set-window-parameter w 'min-margins nil))
    'no-mini))
 
 (define-minor-mode sw-center-mode
