@@ -91,15 +91,21 @@
   (blink-cursor-mode -1)
 
   ;; Wrap lines in non-code modes
+  (defun sw-wrap-lines ()
+    "Wrap lines at words, keeping the indentation of each.
+Not in YAML, whose mode derives from `text-mode' as those of prose do.
+In Org the indentation is that of `org-indent-mode', which the prefix
+of `visual-wrap-prefix-mode' would replace."
+    (unless (derived-mode-p 'yaml-ts-mode)
+      (visual-line-mode)
+      (unless (derived-mode-p 'org-mode)
+        (visual-wrap-prefix-mode))))
+  ;; `text-mode-hook' is also run by the modes of Org, Markdown and mail
   (dolist (hook '(text-mode-hook
-                  org-mode-hook
-                  markdown-mode-hook
-                  message-mode-hook
                   help-mode-hook
                   Info-mode-hook
                   eww-mode-hook))
-    (add-hook hook #'visual-line-mode)
-    (add-hook hook #'visual-wrap-prefix-mode)))
+    (add-hook hook #'sw-wrap-lines)))
 
 ;;; Garbage collection during idle time
 
