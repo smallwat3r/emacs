@@ -58,7 +58,9 @@
   (indicate-buffer-boundaries nil)
 
   ;; Performance
-  (read-process-output-max (* 4 1024 1024))
+  ;; The most Linux lets a pipe hold (fs.pipe-max-size), asked for more it
+  ;; leaves the pipe at 64KB
+  (read-process-output-max (* 1024 1024))
   (process-adaptive-read-buffering nil)
 
   ;; Minibuffer
