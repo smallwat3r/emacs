@@ -17,6 +17,14 @@
     (or (not (car node))
         (cl-some #'sw-center--has-hsplit-p (cddr node)))))
 
+(defun sw-center--set-margins (window margin)
+  "Give WINDOW margins of MARGIN columns, or those of its buffer if wider.
+diff-hl shows its markers in the margin of the buffer."
+  (with-current-buffer (window-buffer window)
+    (set-window-margins window
+                        (max margin (or left-margin-width 0))
+                        (max margin (or right-margin-width 0)))))
+
 (defun sw-center--update (&rest _)
   "Update centering margins on all windows."
   (let ((squash (sw-center--has-hsplit-p (car (window-tree)))))
@@ -26,13 +34,13 @@
        (let* ((target (or sw-center-width fill-column 100))
               (available (window-body-width w))
               (margin (if squash 0 (max 0 (/ (- available target) 2)))))
-         (set-window-margins w margin margin)))
+         (sw-center--set-margins w margin)))
      'no-mini)))
 
 (defun sw-center--clear ()
   "Remove centering margins from all windows."
   (walk-windows
-   (lambda (w) (set-window-margins w 0 0))
+   (lambda (w) (sw-center--set-margins w 0))
    'no-mini))
 
 (define-minor-mode sw-center-mode
