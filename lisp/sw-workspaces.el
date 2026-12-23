@@ -298,11 +298,14 @@ selected one, catching buffers shown via `display-buffer'."
    :require-match t))
 
 (defun sw-workspace--find-buffer-workspace (buffer)
-  "Return workspace name containing BUFFER, or nil if not found."
+  "Return workspace name containing BUFFER, or nil if not found.
+That is the current one whenever it has BUFFER, others may too."
   (let ((buf (get-buffer buffer)))
-    (cl-loop for (name . buffers) in sw-workspace-buffer-alist
-             when (memq buf buffers)
-             return name)))
+    (if (memq buf (sw-workspace--get-buffers))
+        (sw-workspace--current-name)
+      (cl-loop for (name . buffers) in sw-workspace-buffer-alist
+               when (memq buf buffers)
+               return name))))
 
 (defun sw-workspace-kill-all-buffers ()
   "Kill all buffers in the current workspace.

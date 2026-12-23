@@ -136,6 +136,41 @@ Without their prefix, and leaving out the other buffers, *scratch*."
         (should-not (sw-workspaces-test--buffers "#1"))
         (should (equal (sw-workspaces-test--buffers "main") '("shared")))))))
 
+(defun sw-workspaces-test--switch-globally (name)
+  "Pick the buffer NAME of the tests among those of all workspaces.
+Return the workspace and the buffer this leads to."
+  (cl-letf (((symbol-function 'sw-workspace--read-buffer)
+             (lambda (buffers _prompt)
+               (seq-find (lambda (buffer)
+                           (equal buffer (concat sw-workspaces-test--buffer-prefix
+                                                 name)))
+                         (mapcar #'buffer-name buffers)))))
+    (sw-switch-buffer-global))
+  (list (sw-workspace--current-name)
+        (string-remove-prefix sw-workspaces-test--buffer-prefix
+                              (buffer-name (window-buffer)))))
+
+(ert-deftest sw-workspaces-test-switch-buffer-global ()
+  (sw-workspaces-test--in-main
+    (sw-workspaces-test--show "a")
+    (sw-workspaces-test--show "shared")
+    (sw-workspace-new)
+    (sw-workspaces-test--show "shared")
+    (sw-workspaces-test--show "b")
+    ;; Goes to the workspace of the buffer
+    (should (equal (sw-workspaces-test--switch-globally "a") '("main" "a")))
+    (should (equal (sw-workspaces-test--switch-globally "b") '("#1" "b")))
+    ;; Stays in this one when it has the buffer, whichever it is
+    (should (equal (sw-workspaces-test--switch-globally "shared")
+                   '("#1" "shared")))
+    (tab-bar-switch-to-tab "main")
+    (should (equal (sw-workspaces-test--switch-globally "shared")
+                   '("main" "shared")))
+    ;; One that no workspace has is shown in this one
+    (get-buffer-create (concat sw-workspaces-test--buffer-prefix "none"))
+    (should (equal (sw-workspaces-test--switch-globally "none")
+                   '("main" "none")))))
+
 (ert-deftest sw-workspaces-test-tabline-leaves-out-made-up-names ()
   (should (equal (substring-no-properties
                   (sw-workspace--format-tab 1 "#3" nil))
