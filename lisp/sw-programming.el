@@ -66,6 +66,9 @@ Runs after `treesit-major-mode-setup'."
           (css-mode . css-ts-mode)
           (java-mode . java-ts-mode)
           (js-mode . js-ts-mode)
+          ;; An alias of `js-mode', but the one `auto-mode-alist' names,
+          ;; and remapping does not resolve aliases
+          (javascript-mode . js-ts-mode)
           (js-json-mode . json-ts-mode)
           (python-mode . python-ts-mode)
           (ruby-mode . ruby-ts-mode)
@@ -346,6 +349,7 @@ Works for both JS and TypeScript tree-sitter modes."
 
 (use-package js
   :ensure nil
+  :mode ("\\.[cm]js\\'" . js-ts-mode)
   :custom
   (js-indent-level 2)
   :config

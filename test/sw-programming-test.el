@@ -70,5 +70,15 @@ Return the line after, or the message of the user error."
     (ert-info ((car case))
       (should (equal (sw-programming-test--toggle (car case)) (cdr case))))))
 
+(ert-deftest sw-programming-test-javascript-mode ()
+  (dolist (file '("a.js" "a.jsx" "a.mjs" "a.cjs"))
+    (ert-info (file)
+      (let ((mode (assoc-default file auto-mode-alist #'string-match-p)))
+        (should (eq (major-mode-remap mode) 'js-ts-mode)))))
+  ;; Scripts without an extension, by their #! line
+  (should (eq (major-mode-remap
+               (assoc-default "node" interpreter-mode-alist #'string-match-p))
+              'js-ts-mode)))
+
 (provide 'sw-programming-test)
 ;;; sw-programming-test.el ends here
