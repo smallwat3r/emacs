@@ -286,7 +286,8 @@ For remote directories, opens a shell on the remote host."
 
 (defun sw-eat--send-cd (buf dir)
   "Send a cd command to eat BUF to change to DIR.
-Clears any existing input first."
+Clears any existing input first.  The shell of a remote terminal gets
+the name DIR has on its host, without the TRAMP prefix."
   (when-let* ((proc (get-buffer-process buf)))
     (when (process-live-p proc)
       (with-current-buffer buf
@@ -295,7 +296,7 @@ Clears any existing input first."
          eat-terminal
          (format "cd %s\n"
                  (shell-quote-argument
-                  (expand-file-name dir))))))))
+                  (file-local-name (expand-file-name dir)))))))))
 
 (defun sw-eat-show (&optional here)
   "Show the project eat buffer and cd to the target directory.

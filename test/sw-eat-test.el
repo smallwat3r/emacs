@@ -15,6 +15,8 @@
 (require 'sw-test-helpers)
 (require 'sw-eat)
 
+(defvar eat-terminal)
+
 ;;; zsh history
 
 (defmacro sw-eat-test--with-history (lines &rest body)
@@ -135,6 +137,24 @@ Return the standard output and the standard error, in a cons."
       ;; After what clear printed
       (should (string-suffix-p "xterm-256color\n"
                                (car (sw-eat-test--run shell "echo \"$TERM\"\n")))))))
+
+(ert-deftest sw-eat-test-send-cd ()
+  (dolist (case '(("/srv/app/" . "cd /srv/app/\n")
+                  ("/srv/my app/" . "cd /srv/my\\ app/\n")
+                  ;; What the shell of the remote host calls it
+                  ("/ssh:host:/srv/my app/" . "cd /srv/my\\ app/\n")
+                  ("/ssh:other|ssh:host:/srv/" . "cd /srv/\n")))
+    (ert-info ((car case))
+      (with-temp-buffer
+        (let ((eat-terminal 'terminal)
+              (sent nil))
+          (make-process :name "sw-eat-test" :buffer (current-buffer)
+                        :command '("sleep" "10") :noquery t)
+          (cl-letf (((symbol-function 'eat-term-send-string)
+                     (lambda (_terminal string) (push string sent))))
+            (sw-eat--send-cd (current-buffer) (car case)))
+          ;; What was typed already is cleared first
+          (should (equal (nreverse sent) (list "\C-u" (cdr case)))))))))
 
 (defun sw-eat-test--opened (prefix path)
   "Return what the find-file handler opens for PATH, nil if it refuses.
