@@ -311,6 +311,20 @@ runs in a worktree of the project."
   (concat "@" (file-local-name (file-truename file))
           (and lines (concat ":" lines))))
 
+(defun sw-claude--region-lines ()
+  "Return the lines of the region, as FIRST-LAST.
+A region of whole lines ends at the start of the line after them, which
+is not one of its own."
+  (let ((beg (region-beginning))
+        (end (region-end)))
+    (format "%d-%d"
+            (line-number-at-pos beg t)
+            (line-number-at-pos (if (and (> end beg)
+                                         (eq (char-before end) ?\n))
+                                    (1- end)
+                                  end)
+                                t))))
+
 (defun sw-claude--send (text &optional switch)
   "Send TEXT to a Claude session of this project, then Enter.
 TEXT goes as a paste, so that its line breaks do not each send a
@@ -383,9 +397,7 @@ window of the session is selected."
                (sw-claude--file-reference
                 buffer-file-name
                 (if (use-region-p)
-                    (format "%d-%d"
-                            (line-number-at-pos (region-beginning) t)
-                            (line-number-at-pos (region-end) t))
+                    (sw-claude--region-lines)
                   (number-to-string (line-number-at-pos nil t)))))
      command)
    switch))
