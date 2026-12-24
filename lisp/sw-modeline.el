@@ -6,6 +6,15 @@
 ;;; Code:
 
 ;; Echo area info display
+(defun sw--echo-area-line (message info width)
+  "Return MESSAGE then INFO, INFO at the right of a line of WIDTH columns.
+Characters can be wider than a column, or narrower."
+  (concat message
+          (make-string (max 1 (- width (string-width message)
+                                 (string-width info) 1))
+                       ?\s)
+          info))
+
 (defvar sw--echo-area-last-info nil
   "Cached (INFO . CUR-MSG) from the last echo area update.")
 
@@ -37,12 +46,8 @@ single-line layout below does not mangle or clobber it."
                        (equal info (car sw--echo-area-last-info))
                        (equal cur (cdr sw--echo-area-last-info)))
             (setq sw--echo-area-last-info (cons info cur))
-            (let* ((padding (- (frame-width)
-                               (length cur) (length info) 1))
-                   (msg (concat cur
-                                (make-string (max 1 padding) ?\s)
-                                info))
-                   (message-log-max nil))
+            (let ((msg (sw--echo-area-line cur info (frame-width)))
+                  (message-log-max nil))
               (setq sw--echo-area-last-message msg)
               (message "%s" msg))))))))
 
