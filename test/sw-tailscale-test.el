@@ -7,6 +7,7 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'ert)
 (require 'sw-test-helpers)
 (require 'sw-tailscale)
@@ -89,6 +90,32 @@ esac
       (should (zerop (car result)))
       (should (equal (mapcar #'cdr (sw-tailscale--parse-accounts (cdr result)))
                      '("a1b2" "c3d4"))))))
+
+(ert-deftest sw-tailscale-test-login-url ()
+  (let ((output "\nTo authenticate, visit:\n\n\thttps://login.example/a/1f\r\n"))
+    (should (equal (sw-tailscale--login-url output)
+                   "https://login.example/a/1f"))
+    ;; Not the start of one, nor one tailscale mentions in passing
+    (should-not (sw-tailscale--login-url (substring output 0 -4))))
+  (should-not (sw-tailscale--login-url "See https://tailscale.com/s/x for more\n")))
+
+(ert-deftest sw-tailscale-test-shows-the-login-link-while-it-waits ()
+  ;; Goes on until it is killed, as `tailscale up' does until the login
+  (sw-test-with-fake-program "tailscale"
+      "echo 'To authenticate, visit:'; echo; echo '\thttps://login.example/a/1f'
+exec sleep 60"
+    (let* ((kill-ring nil)
+           (interprogram-cut-function nil)
+           (inhibit-message t)
+           (process (sw-tailscale--run "up")))
+      (unwind-protect
+          (progn
+            (with-timeout (5)
+              (while (not kill-ring)
+                (accept-process-output process 0.1)))
+            (should (equal kill-ring '("https://login.example/a/1f")))
+            (should (process-live-p process)))
+        (delete-process process)))))
 
 (provide 'sw-tailscale-test)
 ;;; sw-tailscale-test.el ends here

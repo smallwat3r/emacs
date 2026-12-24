@@ -47,16 +47,24 @@ they are."
   (unless (executable-find program)
     (user-error "%s not found in PATH" program)))
 
-(defun sw-run-async (command &optional on-success)
+(defun sw-run-async (command &optional on-success on-output)
   "Run COMMAND (a list of program and arguments) asynchronously.
 Report the outcome in the echo area. Call ON-SUCCESS with no
-arguments once the process exits successfully."
+arguments once the process exits successfully.  Call ON-OUTPUT with
+all that COMMAND has printed so far, each time it prints more: one
+that waits for its user would else say so to nobody."
   (let ((cmd (string-join command " ")))
     (message "%s..." cmd)
     (make-process
      :name (car command)
      :buffer (generate-new-buffer (format " *%s*" (car command)))
      :command command
+     :filter
+     (lambda (proc string)
+       (internal-default-process-filter proc string)
+       (when on-output
+         (funcall on-output (with-current-buffer (process-buffer proc)
+                              (buffer-string)))))
      :sentinel
      (lambda (proc _event)
        (unless (process-live-p proc)

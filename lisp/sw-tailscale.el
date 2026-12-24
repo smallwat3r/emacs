@@ -15,10 +15,25 @@ error, of a newer version for one, which would break the JSON."
     (cons (apply #'call-process "tailscale" nil '(t nil) nil args)
           (buffer-string))))
 
+(defun sw-tailscale--login-url (output)
+  "Return the link OUTPUT, of tailscale, asks to log in at, nil if none.
+Only once its line is whole, OUTPUT may stop in the middle of it."
+  (when (string-match "^[ \t]*\\(https://[^ \t\r\n]+\\)[ \t\r]*\n" output)
+    (match-string 1 output)))
+
 (defun sw-tailscale--run (&rest args)
-  "Run tailscale with ARGS asynchronously."
+  "Run tailscale with ARGS asynchronously.
+When it waits for a login, show the link it gives for it and copy it."
   (sw-ensure-cli "tailscale")
-  (sw-run-async (cons "tailscale" args)))
+  (let (shown)
+    (sw-run-async
+     (cons "tailscale" args) nil
+     (lambda (output)
+       (when-let* (((not shown))
+                   (url (sw-tailscale--login-url output)))
+         (setq shown t)
+         (kill-new url)
+         (message "Tailscale waits for a login, link copied: %s" url))))))
 
 (defun sw-tailscale--parse-accounts (output)
   "Parse account list OUTPUT into alist of (DISPLAY . ID).
