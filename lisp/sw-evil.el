@@ -133,8 +133,11 @@
 (use-package evil-surround
   :hook (sw-first-input . global-evil-surround-mode)
   :config
-  (push '(?< . ("<" . ">")) evil-surround-pairs-alist)
-  (push '(?> . ("<" . ">")) evil-surround-pairs-alist))
+  ;; Its default value, a `push' is for the current buffer alone.  By default
+  ;; < reads a tag, as t does
+  (setq-default evil-surround-pairs-alist
+                (cons '(?< . ("<" . ">"))
+                      (default-value 'evil-surround-pairs-alist))))
 
 ;; Highlight symbol under cursor
 (defun sw-highlight-symbol-at-point ()
