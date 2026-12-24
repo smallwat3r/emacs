@@ -95,20 +95,22 @@ otherwise block startup.")
     (with-current-buffer sw-dashboard-buffer-name
       (sw-dashboard-render))))
 
+(defun sw-dashboard--startup-display ()
+  "Display the dashboard, unless a file or a directory was opened."
+  (unless (with-current-buffer (window-buffer)
+            (or buffer-file-name (bound-and-true-p dired-directory)))
+    (sw-dashboard-display)))
+
 (defun sw-dashboard--daemon-display ()
-  "Display dashboard after frame is ready in daemon mode.
-Only display if no file is being visited."
-  (run-at-time 0.1 nil
-               (lambda ()
-                 (unless (buffer-file-name)
-                   (sw-dashboard-display)))))
+  "Display dashboard after frame is ready in daemon mode."
+  (run-at-time 0.1 nil #'sw-dashboard--startup-display))
 
 (defun sw-dashboard-setup ()
   "Set up the dashboard to display on startup."
   (add-hook 'kill-buffer-query-functions #'sw-dashboard-protect-buffer)
   (if (daemonp)
       (add-hook 'server-after-make-frame-hook #'sw-dashboard--daemon-display)
-    (add-hook 'emacs-startup-hook #'sw-dashboard-display 100)))
+    (add-hook 'emacs-startup-hook #'sw-dashboard--startup-display 100)))
 
 (provide 'sw-dashboard)
 
