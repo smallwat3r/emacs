@@ -327,14 +327,14 @@ current buffer's directory, otherwise cd to project root."
   "Kill eat buffers in the current workspace.
 If KEEP-CURRENT, spare the current buffer.  Claude sessions are eat
 buffers too, they are left alone."
-  (let ((count 0)
-        (current (current-buffer)))
-    (dolist (buf (sw-workspace-buffer-list))
-      (when (and (eq (buffer-local-value 'major-mode buf) 'eat-mode)
-                 (not (and keep-current (eq buf current)))
-                 (not (string-prefix-p "*claude:" (buffer-name buf))))
-        (kill-buffer buf)
-        (cl-incf count)))
+  (let* ((current (current-buffer))
+         (count (seq-count
+                 (lambda (buf)
+                   (and (eq (buffer-local-value 'major-mode buf) 'eat-mode)
+                        (not (and keep-current (eq buf current)))
+                        (not (string-prefix-p "*claude:" (buffer-name buf)))
+                        (kill-buffer buf)))
+                 (sw-workspace-buffer-list))))
     (message "Killed %d eat buffer(s)" count)))
 
 (defun sw-eat-kill-all ()

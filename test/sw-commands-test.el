@@ -42,6 +42,30 @@
   (should (equal (sw-notes--slug "Café") "caf"))
   (should (equal (sw-notes--slug "!!!") "")))
 
+;;; Killing a buffer
+
+(defun sw-commands-test--said-of-killing (buffer)
+  "Kill BUFFER with `sw-kill-buffer', return what it said."
+  (let (said)
+    (cl-letf (((symbol-function 'message)
+               (lambda (format &rest args)
+                 (setq said (apply #'format format args)))))
+      (with-current-buffer buffer
+        (sw-kill-buffer)))
+    said))
+
+(ert-deftest sw-commands-test-kill-buffer-says-what-it-did ()
+  (let ((buffer (get-buffer-create "sw-commands-test")))
+    (with-current-buffer buffer
+      (add-hook 'kill-buffer-query-functions #'ignore nil t))
+    (should-not (sw-commands-test--said-of-killing buffer))
+    (should (buffer-live-p buffer))
+    (with-current-buffer buffer
+      (remove-hook 'kill-buffer-query-functions #'ignore t))
+    (should (equal (sw-commands-test--said-of-killing buffer)
+                   "Killed buffer: sw-commands-test"))
+    (should-not (buffer-live-p buffer))))
+
 ;;; Killing everything
 
 (defun sw-commands-test--kill-all (from)

@@ -26,9 +26,12 @@
 (defun sw-kill-buffer ()
   "Kill the current buffer with confirmation message."
   (interactive)
-  (let ((name (buffer-name)))
+  (let ((buffer (current-buffer))
+        (name (buffer-name)))
     (kill-current-buffer)
-    (message "Killed buffer: %s" name)))
+    ;; Its query functions can keep it, as that of a Claude session does
+    (unless (buffer-live-p buffer)
+      (message "Killed buffer: %s" name))))
 
 (defun sw-delete-this-file ()
   "Delete the current file and kill the buffer."

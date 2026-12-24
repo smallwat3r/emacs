@@ -165,6 +165,22 @@ Without their prefix, and leaving out the other buffers, *scratch*."
         (should-not (sw-workspaces-test--buffers "#1"))
         (should (equal (sw-workspaces-test--buffers "main") '("shared")))))))
 
+(ert-deftest sw-workspaces-test-kill-all-keeps-those-that-refuse ()
+  (sw-workspaces-test--in-main
+    (sw-workspaces-test--show "a")
+    (with-current-buffer (sw-workspaces-test--show "refuses")
+      (add-hook 'kill-buffer-query-functions #'ignore nil t))
+    (let (said)
+      (cl-letf (((symbol-function 'yes-or-no-p) #'always)
+                ((symbol-function 'message)
+                 (lambda (format &rest args)
+                   (setq said (apply #'format format args)))))
+        (sw-workspace-kill-all-buffers))
+      (should (equal said "Killed 1 buffer(s)")))
+    (should (equal (sw-workspaces-test--buffers "main") '("refuses")))
+    (with-current-buffer (concat sw-workspaces-test--buffer-prefix "refuses")
+      (remove-hook 'kill-buffer-query-functions #'ignore t))))
+
 (defun sw-workspaces-test--switch-globally (name)
   "Pick the buffer NAME of the tests among those of all workspaces.
 Return the workspace and the buffer this leads to."

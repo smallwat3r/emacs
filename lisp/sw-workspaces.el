@@ -277,14 +277,13 @@ Intended for use in `kill-buffer-hook'."
 (add-hook 'kill-buffer-hook #'sw-workspace--remove-killed-buffer)
 
 (defun sw-workspace--kill-buffers (buffers)
-  "Kill BUFFERS, skipping scratch. Return count of killed buffers."
-  (let ((count 0))
-    (dolist (buf buffers)
-      (when (and (buffer-live-p buf)
-                 (not (eq buf (get-scratch-buffer-create))))
-        (kill-buffer buf)
-        (cl-incf count)))
-    count))
+  "Kill BUFFERS, skipping scratch. Return count of killed buffers.
+Those that refuse, unsaved ones or Claude sessions, are not counted."
+  (seq-count (lambda (buf)
+               (and (buffer-live-p buf)
+                    (not (eq buf (get-scratch-buffer-create)))
+                    (kill-buffer buf)))
+             buffers))
 
 (defun sw-workspace--shared-p (buffer id)
   "Non-nil if BUFFER is in the list of a workspace other than that of ID."
@@ -365,7 +364,7 @@ Nil when the current one has it, others may too, or when none does."
 (defun sw-workspace-kill-all-buffers ()
   "Kill all buffers in the current workspace.
 Switches to scratch buffer after killing.  A buffer another workspace
-has too is only taken out of this one."
+has too is only taken out of this one, one that refuses stays in it."
   (interactive)
   (let* ((id (sw-workspace--current-id))
          (buffers (sw-workspace--own-buffers id)))
@@ -374,7 +373,7 @@ has too is only taken out of this one."
         (switch-to-buffer (get-scratch-buffer-create))
         (delete-other-windows)
         (setf (alist-get id sw-workspace-buffer-alist)
-              (list (window-buffer)))
+              (cl-adjoin (window-buffer) (seq-filter #'buffer-live-p buffers)))
         (message "Killed %d buffer(s)" count)))))
 
 (defun sw-workspace-switch-buffer ()
