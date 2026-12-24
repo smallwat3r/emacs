@@ -98,19 +98,5 @@ its Babel languages with the first org file."
   :after (consult eglot)
   :commands consult-eglot-symbols)
 
-;; Eglot booster - IO buffering for better performance
-(use-package eglot-booster
-  :ensure (:host github :repo "jdtsmith/eglot-booster")
-  ;; :demand is required: with `use-package-always-defer', :after alone
-  ;; never loads the package and the mode would never be enabled
-  :after eglot
-  :demand t
-  :when (executable-find "emacs-lsp-booster")
-  :init
-  ;; Only use IO buffering, native JSON on Emacs 30+ is faster
-  (setq eglot-booster-io-only t)
-  :config
-  (eglot-booster-mode 1))
-
 (provide 'sw-eglot)
 ;;; sw-eglot.el ends here

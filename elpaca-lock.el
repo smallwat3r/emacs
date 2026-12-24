@@ -136,10 +136,6 @@
                 nongnu :files ("*" (:exclude ".git")) :source "elpaca-menu-lock-file" :id eat :type
                 git :protocol https :inherit t :depth treeless :ref
                 "c8d54d649872bfe7b2b9f49ae5c2addbf12d3b99"))
- (eglot-booster :source "elpaca-menu-lock-file" :recipe
-                (:source "elpaca-menu-lock-file" :package "eglot-booster" :id eglot-booster :host
-                         github :repo "jdtsmith/eglot-booster" :type git :protocol https :inherit t
-                         :depth treeless :ref "510f579409627c333ef0e9157db713b1004da842"))
  (elisp-refs :source "elpaca-menu-lock-file" :recipe
              (:package "elisp-refs" :repo "Wilfred/elisp-refs" :fetcher github :files
                        (:defaults (:exclude "elisp-refs-bench.el")) :source "elpaca-menu-lock-file"
