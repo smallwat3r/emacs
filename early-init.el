@@ -27,11 +27,21 @@
 (defvar sw-first-buffer-hook nil
   "Transient hook run before the first buffer switch.")
 
+(defun sw--run-each (hook)
+  "Run the functions of HOOK, those after one that fails too."
+  (run-hook-wrapped
+   hook
+   (lambda (function)
+     (condition-case-unless-debug err
+         (funcall function)
+       (error (message "%s: %S failed: %S" hook function err)))
+     ;; Go on to the next
+     nil)))
+
 (defun sw--run-first-input ()
   "Run `sw-first-input-hook' once then remove trigger."
   (when sw-first-input-hook
-    (with-demoted-errors "sw-first-input-hook: %S"
-      (run-hooks 'sw-first-input-hook))
+    (sw--run-each 'sw-first-input-hook)
     (setq sw-first-input-hook nil)
     (remove-hook 'pre-command-hook #'sw--run-first-input)))
 
@@ -39,15 +49,13 @@
   "Run `sw-first-file-hook' once then remove trigger."
   (when sw-first-file-hook
     (advice-remove 'after-find-file #'sw--run-first-file)
-    (with-demoted-errors "sw-first-file-hook: %S"
-      (run-hooks 'sw-first-file-hook))
+    (sw--run-each 'sw-first-file-hook)
     (setq sw-first-file-hook nil)))
 
 (defun sw--run-first-buffer (&rest _)
   "Run `sw-first-buffer-hook' once then remove trigger."
   (when sw-first-buffer-hook
-    (with-demoted-errors "sw-first-buffer-hook: %S"
-      (run-hooks 'sw-first-buffer-hook))
+    (sw--run-each 'sw-first-buffer-hook)
     (setq sw-first-buffer-hook nil)
     (remove-hook 'window-buffer-change-functions #'sw--run-first-buffer)))
 
