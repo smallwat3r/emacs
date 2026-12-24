@@ -129,7 +129,9 @@ of `visual-wrap-prefix-mode' would replace."
 ;;; Garbage collection during idle time
 
 (use-package gcmh
-  :hook (sw-first-buffer . gcmh-mode)
+  ;; Not on the first buffer: a daemon shows none before its first frame, and
+  ;; early-init.el leaves garbage collection off until then
+  :hook (emacs-startup . gcmh-mode)
   :custom
   (gcmh-idle-delay 'auto)
   (gcmh-auto-idle-delay-factor 10)
