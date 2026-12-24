@@ -10,6 +10,7 @@
 
 (defvar treesit-font-lock-settings)
 (defvar treesit-font-lock-feature-list)
+(defvar treesit-language-source-alist)
 (defvar python-shell-interpreter)
 (declare-function treesit-font-lock-rules "treesit" (&rest query-specs))
 (declare-function treesit-font-lock-recompute-features "treesit"
@@ -48,15 +49,18 @@ Runs after `treesit-major-mode-setup'."
   :ensure nil
   :custom
   (treesit-font-lock-level 2)
-  ;; Grammars not bundled with Emacs, install with
-  ;; `treesit-install-language-grammar'
-  (treesit-language-source-alist
-   '(;; The grammar after this release needs a newer tree-sitter library
-     (gomod "https://github.com/camdencheek/tree-sitter-go-mod" "v1.1.0")
-     (typst "https://github.com/uben0/tree-sitter-typst")
-     (lua "https://github.com/tree-sitter-grammars/tree-sitter-lua")
-     (dockerfile "https://github.com/camdencheek/tree-sitter-dockerfile")))
   :init
+  ;; Grammars not bundled with Emacs, install with
+  ;; `treesit-install-language-grammar'.  Not in :custom, which leaves out a
+  ;; variable that is no user option and not defined yet.  Each at the last
+  ;; release that a tree-sitter library without version 15 of the format
+  ;; loads, as that of Emacs 30 can be
+  (setq treesit-language-source-alist
+        '((gomod "https://github.com/camdencheek/tree-sitter-go-mod" "v1.1.0")
+          (typst "https://github.com/uben0/tree-sitter-typst" "v0.11.0")
+          (lua "https://github.com/tree-sitter-grammars/tree-sitter-lua" "v0.3.0")
+          (dockerfile "https://github.com/camdencheek/tree-sitter-dockerfile"
+                      "v0.2.0")))
   ;; Set eagerly so the very first file opened remaps; treesit itself
   ;; loads on demand when a ts mode starts
   ;; Only built-in modes can be remapped, the other ts modes register

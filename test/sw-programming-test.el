@@ -141,5 +141,13 @@ what it returns with a newline, and fails on what starts indented."
     (should (eq (assoc-default (car case) auto-mode-alist #'string-match-p)
                 (cdr case)))))
 
+(ert-deftest sw-programming-test-grammars-to-install ()
+  (require 'treesit)
+  (dolist (language '(gomod typst lua dockerfile))
+    (ert-info ((symbol-name language))
+      ;; At a release, never at whatever is the latest
+      (should (string-prefix-p
+               "v" (nth 2 (assq language treesit-language-source-alist)))))))
+
 (provide 'sw-programming-test)
 ;;; sw-programming-test.el ends here
