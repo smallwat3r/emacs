@@ -22,6 +22,11 @@
 
 ;;; Core settings
 
+(defconst sw-auto-save-directory
+  (expand-file-name "emacs/auto-save/"
+                    (or (getenv "XDG_STATE_HOME") "~/.local/state"))
+  "Where unsaved changes are kept, out of the projects.")
+
 (use-package emacs
   :ensure nil
   :demand t
@@ -37,7 +42,12 @@
 
   ;; Files and backups
   (make-backup-files nil)
-  (auto-save-default nil)
+  ;; Temporary files are saved next to themselves: `pass edit' has a
+  ;; password in one, in memory, that must not reach the disk.  The names of
+  ;; the others are hashed, `recover-this-file' finds them
+  (auto-save-file-name-transforms
+   `((,(rx bos (or "/dev/shm/" (literal temporary-file-directory))) "\\&")
+     (".*" ,sw-auto-save-directory sha1)))
   (create-lockfiles nil)
   (require-final-newline t)
 
@@ -72,6 +82,15 @@
   (warning-suppress-log-types '((comp)))
 
   :config
+  ;; Without it the rest of the config still loads
+  (condition-case err
+      (with-file-modes #o700
+        (make-directory sw-auto-save-directory t))
+    (file-error
+     (display-warning 'sw-auto-save
+                      (format "Unsaved changes are not kept: %s"
+                              (error-message-string err)))))
+
   ;; Enable useful modes
   (delete-selection-mode 1)
   (column-number-mode 1)
