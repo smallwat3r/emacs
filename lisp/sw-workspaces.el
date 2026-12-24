@@ -61,21 +61,24 @@ TABS defaults to the tabs of the selected frame."
       (setq number (1+ number)))
     (format "#%d" number)))
 
+(defun sw-workspace--name-among (tab tabs)
+  "Give TAB a name of its own among TABS, unless it has one."
+  (when (or (not (alist-get 'explicit-name tab))
+            (seq-some (lambda (other)
+                        (and (not (eq other tab))
+                             (equal (alist-get 'name other)
+                                    (alist-get 'name tab))))
+                      tabs))
+    (setf (alist-get 'name tab) (sw-workspace--new-name tabs)
+          (alist-get 'explicit-name tab) t)))
+
 (defun sw-workspace--name-new-tab (tab)
   "Give TAB, a workspace just opened, an id and a name of its own.
 For `tab-bar-tab-post-open-functions'.  A tab without a name would be
 named after whichever buffer it shows.  A duplicated tab, which comes
 with the name of the original, is renamed too."
   (sw-workspace--new-id tab)
-  (let ((tabs (funcall tab-bar-tabs-function)))
-    (when (or (not (alist-get 'explicit-name tab))
-              (seq-some (lambda (other)
-                          (and (not (eq other tab))
-                               (equal (alist-get 'name other)
-                                      (alist-get 'name tab))))
-                        tabs))
-      (setf (alist-get 'name tab) (sw-workspace--new-name tabs)
-            (alist-get 'explicit-name tab) t))))
+  (sw-workspace--name-among tab (funcall tab-bar-tabs-function)))
 
 (defun sw-workspace--format-tab (index name is-current)
   "Format a single tab for echo area display.
@@ -205,6 +208,9 @@ Their buffers are left alone, and main is that of no project."
   (interactive)
   (sw-workspace-find-in-directory user-emacs-directory ".emacs.d"))
 
+(defvar sw-workspace--moving nil
+  "The id of the workspace that is moving to another frame, if one is.")
+
 ;; Display after workspace operations
 (defvar sw-workspace--last-kill-count nil
   "Temporary storage for buffer kill count during workspace close.")
@@ -302,12 +308,13 @@ Those that refuse, unsaved ones or Claude sessions, are not counted."
   "Kill buffers associated with workspace TAB, which is being closed.
 For `tab-bar-tab-pre-close-functions', so it also runs from
 `tab-bar-close-other-tabs'.  A buffer another workspace has too, on any
-frame, is left to it."
+frame, is left to it, and all are when TAB only moves to another frame."
   (let ((id (sw-workspace--id tab)))
-    (setq sw-workspace--last-kill-count
-          (sw-workspace--kill-buffers (sw-workspace--own-buffers id)))
-    (setq sw-workspace-buffer-alist
-          (assq-delete-all id sw-workspace-buffer-alist))))
+    (unless (eq id sw-workspace--moving)
+      (setq sw-workspace--last-kill-count
+            (sw-workspace--kill-buffers (sw-workspace--own-buffers id)))
+      (setq sw-workspace-buffer-alist
+            (assq-delete-all id sw-workspace-buffer-alist)))))
 
 (add-hook 'tab-bar-tab-pre-close-functions #'sw-workspace--kill-buffers-on-close)
 
@@ -321,10 +328,30 @@ then, nor can those of a terminal frame in `delete-frame-functions'."
                                (frame-parameter frame 'tabs)))
                      (frame-list))))
     (setq sw-workspace-buffer-alist
-          (seq-filter (lambda (entry) (memq (car entry) ids))
+          (seq-filter (lambda (entry)
+                        (memq (car entry) (cons sw-workspace--moving ids)))
                       sw-workspace-buffer-alist))))
 
 (add-hook 'after-delete-frame-functions #'sw-workspace--forget-deleted)
+
+(defun sw-workspace--move (fn &optional arg from-frame from-number &rest to)
+  "Around advice for `tab-bar-move-tab-to-frame' (FN), keep the buffers.
+ARG, FROM-FRAME, FROM-NUMBER and TO are its arguments.  It closes the
+tab where it was, and the frame too when it had no other, before the
+tab is on the other frame.  A name that frame has already is changed."
+  (let* ((tabs (funcall tab-bar-tabs-function from-frame))
+         (id (sw-workspace--id (if from-number
+                                   (nth (1- from-number) tabs)
+                                 (tab-bar--current-tab-find tabs)))))
+    (let ((sw-workspace--moving id))
+      (apply fn arg from-frame from-number to))
+    (dolist (frame (frame-list))
+      (let ((tabs (frame-parameter frame 'tabs)))
+        (when-let* ((tab (seq-find (lambda (tab) (eq (alist-get 'sw-id tab) id))
+                                   tabs)))
+          (sw-workspace--name-among tab tabs))))))
+
+(advice-add 'tab-bar-move-tab-to-frame :around #'sw-workspace--move)
 
 (defun sw-workspace--track-buffer (frame)
   "Track the buffers shown in FRAME's windows in its workspace.

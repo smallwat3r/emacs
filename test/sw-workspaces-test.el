@@ -124,6 +124,30 @@ Without their prefix, and leaving out the other buffers, *scratch*."
       (set-frame-parameter nil 'tabs tabs)
       (should (equal (sw-workspaces-test--buffers "#1") '("there"))))))
 
+(ert-deftest sw-workspaces-test-move-keeps-buffers ()
+  (sw-workspaces-test--in-main
+    (sw-workspace-new)
+    (let ((buffer (sw-workspaces-test--show "a"))
+          (moved (sw-workspace--current-id)))
+      ;; Batch has no other frame to move it to, but it is closed on this one
+      (sw-workspace--move
+       (lambda (&rest _)
+         (tab-bar-close-tab)
+         ;; As when the frame goes with its last workspace
+         (sw-workspace--forget-deleted)))
+      (should (buffer-live-p buffer))
+      (should (equal (alist-get moved sw-workspace-buffer-alist)
+                     (list buffer))))))
+
+(ert-deftest sw-workspaces-test-moved-workspace-has-a-name-of-its-own ()
+  (sw-workspaces-test--in-main
+    (sw-workspace-new)
+    ;; The other frame had a #1 too
+    (sw-workspace--move
+     (lambda (&rest _)
+       (setf (alist-get 'name (car (tab-bar-tabs))) "#1")))
+    (should (equal (sw-workspace--get-names) '("#1" "#2")))))
+
 (ert-deftest sw-workspaces-test-deleted-frame-shares-nothing ()
   (sw-workspaces-test--in-main
     (let ((buffer (sw-workspaces-test--show "a")))
