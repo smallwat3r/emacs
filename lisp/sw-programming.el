@@ -51,7 +51,9 @@ Runs after `treesit-major-mode-setup'."
   ;; Grammars not bundled with Emacs, install with
   ;; `treesit-install-language-grammar'
   (treesit-language-source-alist
-   '((typst "https://github.com/uben0/tree-sitter-typst")
+   '(;; The grammar after this release needs a newer tree-sitter library
+     (gomod "https://github.com/camdencheek/tree-sitter-go-mod" "v1.1.0")
+     (typst "https://github.com/uben0/tree-sitter-typst")
      (lua "https://github.com/tree-sitter-grammars/tree-sitter-lua")
      (dockerfile "https://github.com/camdencheek/tree-sitter-dockerfile")))
   :init
