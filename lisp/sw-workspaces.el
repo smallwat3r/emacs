@@ -14,9 +14,12 @@
 (declare-function consult--buffer-state "consult" ())
 
 (defvar sw-workspace-buffer-alist nil
-  "Alist mapping workspace names to their buffer lists.
-Every workspace has a name of its own, see `sw-workspace--name-new-tab',
-so that its entry stays its own whatever buffer it shows.")
+  "Alist mapping the ids of workspaces to their buffer lists.
+See `sw-workspace--id'.  Not their names, which are only unique within
+a frame.")
+
+(defvar sw-workspace--last-id 0
+  "The id last given to a workspace.")
 
 ;; Faces for workspace display
 (defface sw-workspace-tab-face
@@ -30,6 +33,14 @@ so that its entry stays its own whatever buffer it shows.")
   :group 'tab-bar)
 
 ;; Core functions
+(defun sw-workspace--new-id (tab)
+  "Give TAB an id that no workspace of any frame has had, return it."
+  (setf (alist-get 'sw-id (cdr tab)) (cl-incf sw-workspace--last-id)))
+
+(defun sw-workspace--id (tab)
+  "Return the id of TAB, which stays the same whatever its name."
+  (or (alist-get 'sw-id tab) (sw-workspace--new-id tab)))
+
 (defun sw-workspace--get-names ()
   "Return list of all workspace names from tab-bar.
 Names may be nil for unnamed workspaces."
@@ -51,11 +62,11 @@ TABS defaults to the tabs of the selected frame."
     (format "#%d" number)))
 
 (defun sw-workspace--name-new-tab (tab)
-  "Give TAB, a workspace just opened, a name of its own.
+  "Give TAB, a workspace just opened, an id and a name of its own.
 For `tab-bar-tab-post-open-functions'.  A tab without a name would be
-named after the buffer it shows, so its buffer list, kept by name,
-would follow that buffer from workspace to workspace.  A duplicated
-tab, which comes with the name of the original, is renamed too."
+named after whichever buffer it shows.  A duplicated tab, which comes
+with the name of the original, is renamed too."
+  (sw-workspace--new-id tab)
   (let ((tabs (funcall tab-bar-tabs-function)))
     (when (or (not (alist-get 'explicit-name tab))
               (seq-some (lambda (other)
@@ -217,22 +228,14 @@ Their buffers are left alone, and main is that of no project."
 (advice-add 'tab-bar-rename-tab :after #'sw-workspace--display-after)
 (advice-add 'tab-bar-close-tab :after #'sw-workspace--display-after-close)
 
-(defun sw-workspace--rename-buffer-list (fn name &optional tab-number)
-  "Around advice for `tab-bar-rename-tab' (FN) to NAME.
-Keep the buffer list attached to the tab, whose entry is keyed by
-name, when TAB-NUMBER or the current tab is renamed.  An empty NAME,
-which would name the tab after its buffer, gives it a new name of
-its own instead."
-  (let ((old (alist-get 'name (if tab-number
-                                  (nth (1- tab-number)
-                                       (funcall tab-bar-tabs-function))
-                                (tab-bar--current-tab))))
-        (name (if (string-empty-p name) (sw-workspace--new-name) name)))
-    (funcall fn name tab-number)
-    (when-let* ((entry (assoc old sw-workspace-buffer-alist)))
-      (setcar entry name))))
+(defun sw-workspace--name-if-empty (args)
+  "Return ARGS, those of `tab-bar-rename-tab', with a name if it is empty.
+The tab would else be named after whichever buffer it shows."
+  (if (string-empty-p (car args))
+      (cons (sw-workspace--new-name) (cdr args))
+    args))
 
-(advice-add 'tab-bar-rename-tab :around #'sw-workspace--rename-buffer-list)
+(advice-add 'tab-bar-rename-tab :filter-args #'sw-workspace--name-if-empty)
 
 ;; Tab-bar configuration
 ;; Hide the built-in tab bar, we display workspaces in the echo area
@@ -247,21 +250,22 @@ its own instead."
             (sw-workspace-display)))
 
 ;; Buffer tracking per workspace
-(defun sw-workspace--current-name (&optional frame)
-  "Return current workspace name, on FRAME or the selected frame."
-  (alist-get 'name (tab-bar--current-tab nil frame)))
+(defun sw-workspace--current-name ()
+  "Return the name of the current workspace."
+  (alist-get 'name (tab-bar--current-tab)))
+
+(defun sw-workspace--current-id (&optional frame)
+  "Return the id of the current workspace, on FRAME or the selected frame."
+  (sw-workspace--id (tab-bar--current-tab-find nil frame)))
 
 (defun sw-workspace--get-buffers ()
   "Return list of buffers for current workspace."
-  (alist-get (sw-workspace--current-name) sw-workspace-buffer-alist nil nil #'equal))
+  (alist-get (sw-workspace--current-id) sw-workspace-buffer-alist))
 
 (defun sw-workspace--add-buffer (buffer &optional frame)
   "Add BUFFER to the current workspace's buffer list, on FRAME if given."
-  (let* ((name (sw-workspace--current-name frame))
-         (buffers (alist-get name sw-workspace-buffer-alist nil nil #'equal)))
-    (unless (memq buffer buffers)
-      (setf (alist-get name sw-workspace-buffer-alist nil nil #'equal)
-            (cons buffer buffers)))))
+  (cl-pushnew buffer (alist-get (sw-workspace--current-id frame)
+                                sw-workspace-buffer-alist)))
 
 (defun sw-workspace--remove-killed-buffer ()
   "Remove the current buffer from all workspace buffer lists.
@@ -282,32 +286,46 @@ Intended for use in `kill-buffer-hook'."
         (cl-incf count)))
     count))
 
-(defun sw-workspace--shared-p (buffer name)
-  "Non-nil if BUFFER is in the list of a workspace other than NAME."
+(defun sw-workspace--shared-p (buffer id)
+  "Non-nil if BUFFER is in the list of a workspace other than that of ID."
   (seq-some (lambda (entry)
-              (and (not (equal (car entry) name))
+              (and (not (eq (car entry) id))
                    (memq buffer (cdr entry))))
             sw-workspace-buffer-alist))
 
-(defun sw-workspace--own-buffers (name)
-  "Return the live buffers of workspace NAME that no other workspace has."
-  (seq-remove (lambda (buffer) (sw-workspace--shared-p buffer name))
+(defun sw-workspace--own-buffers (id)
+  "Return the live buffers of the workspace of ID that no other one has."
+  (seq-remove (lambda (buffer) (sw-workspace--shared-p buffer id))
               (seq-filter #'buffer-live-p
-                          (alist-get name sw-workspace-buffer-alist
-                                     nil nil #'equal))))
+                          (alist-get id sw-workspace-buffer-alist))))
 
 (defun sw-workspace--kill-buffers-on-close (tab &optional _last)
   "Kill buffers associated with workspace TAB, which is being closed.
 For `tab-bar-tab-pre-close-functions', so it also runs from
-`tab-bar-close-other-tabs'.  A buffer another workspace has too is
-left to it."
-  (let ((name (alist-get 'name tab)))
+`tab-bar-close-other-tabs'.  A buffer another workspace has too, on any
+frame, is left to it."
+  (let ((id (sw-workspace--id tab)))
     (setq sw-workspace--last-kill-count
-          (sw-workspace--kill-buffers (sw-workspace--own-buffers name)))
+          (sw-workspace--kill-buffers (sw-workspace--own-buffers id)))
     (setq sw-workspace-buffer-alist
-          (assoc-delete-all name sw-workspace-buffer-alist #'equal))))
+          (assq-delete-all id sw-workspace-buffer-alist))))
 
 (add-hook 'tab-bar-tab-pre-close-functions #'sw-workspace--kill-buffers-on-close)
+
+(defun sw-workspace--forget-deleted (&rest _)
+  "Drop the buffer lists of the workspaces that no frame has any more.
+Their buffers would else count as shared with them.  For
+`after-delete-frame-functions': the tabs of a frame cannot be read by
+then, nor can those of a terminal frame in `delete-frame-functions'."
+  (let ((ids (mapcan (lambda (frame)
+                       (mapcar (lambda (tab) (alist-get 'sw-id tab))
+                               (frame-parameter frame 'tabs)))
+                     (frame-list))))
+    (setq sw-workspace-buffer-alist
+          (seq-filter (lambda (entry) (memq (car entry) ids))
+                      sw-workspace-buffer-alist))))
+
+(add-hook 'after-delete-frame-functions #'sw-workspace--forget-deleted)
 
 (defun sw-workspace--track-buffer (frame)
   "Track the buffers shown in FRAME's windows in its workspace.
@@ -333,28 +351,29 @@ selected one, catching buffers shown via `display-buffer'."
    :state (consult--buffer-state)
    :require-match t))
 
-(defun sw-workspace--find-buffer-workspace (buffer)
-  "Return workspace name containing BUFFER, or nil if not found.
-That is the current one whenever it has BUFFER, others may too."
+(defun sw-workspace--other-with-buffer (buffer)
+  "Return the number of another workspace of this frame that has BUFFER.
+Nil when the current one has it, others may too, or when none does."
   (let ((buf (get-buffer buffer)))
-    (if (memq buf (sw-workspace--get-buffers))
-        (sw-workspace--current-name)
-      (cl-loop for (name . buffers) in sw-workspace-buffer-alist
-               when (memq buf buffers)
-               return name))))
+    (unless (memq buf (sw-workspace--get-buffers))
+      (cl-loop for tab in (funcall tab-bar-tabs-function)
+               for number from 1
+               when (memq buf (alist-get (sw-workspace--id tab)
+                                         sw-workspace-buffer-alist))
+               return number))))
 
 (defun sw-workspace-kill-all-buffers ()
   "Kill all buffers in the current workspace.
 Switches to scratch buffer after killing.  A buffer another workspace
 has too is only taken out of this one."
   (interactive)
-  (let* ((name (sw-workspace--current-name))
-         (buffers (sw-workspace--own-buffers name)))
+  (let* ((id (sw-workspace--current-id))
+         (buffers (sw-workspace--own-buffers id)))
     (when (yes-or-no-p (format "Kill %d buffer(s) in this workspace? " (length buffers)))
       (let ((count (sw-workspace--kill-buffers buffers)))
         (switch-to-buffer (get-scratch-buffer-create))
         (delete-other-windows)
-        (setf (alist-get name sw-workspace-buffer-alist nil nil #'equal)
+        (setf (alist-get id sw-workspace-buffer-alist)
               (list (window-buffer)))
         (message "Killed %d buffer(s)" count)))))
 
@@ -376,9 +395,8 @@ has too is only taken out of this one."
                        (buffer-list)))
          (buf (sw-workspace--read-buffer all-buffers "Switch to buffer (global): ")))
     (when buf
-      (when-let* ((workspace-name (sw-workspace--find-buffer-workspace buf)))
-        (unless (equal workspace-name (sw-workspace--current-name))
-          (tab-bar-switch-to-tab workspace-name)))
+      (when-let* ((number (sw-workspace--other-with-buffer buf)))
+        (tab-bar-select-tab number))
       (switch-to-buffer buf))))
 
 (provide 'sw-workspaces)

@@ -30,8 +30,10 @@
 (defun sw-workspaces-test--buffers (name)
   "Return the names of the buffers of the tests in workspace NAME.
 Without their prefix, and leaving out the other buffers, *scratch*."
-  (let (names)
-    (dolist (buffer (alist-get name sw-workspace-buffer-alist nil nil #'equal))
+  (let ((tab (seq-find (lambda (tab) (equal (alist-get 'name tab) name))
+                       (tab-bar-tabs)))
+        names)
+    (dolist (buffer (alist-get (sw-workspace--id tab) sw-workspace-buffer-alist))
       (when (and (buffer-live-p buffer)
                  (string-prefix-p sw-workspaces-test--buffer-prefix
                                   (buffer-name buffer)))
@@ -89,9 +91,7 @@ Without their prefix, and leaving out the other buffers, *scratch*."
     (sw-workspaces-test--show "c")
     (should (equal (sw-workspaces-test--buffers "main") '("a")))
     (should (equal (sw-workspaces-test--buffers "#1") '("b" "c")))
-    ;; No entry under the name of a buffer
-    (should (equal (sort (mapcar #'car sw-workspace-buffer-alist) #'string<)
-                   '("#1" "main")))))
+    (should (length= sw-workspace-buffer-alist 2))))
 
 (ert-deftest sw-workspaces-test-close-spares-shared-buffers ()
   (sw-workspaces-test--in-main
@@ -103,8 +103,36 @@ Without their prefix, and leaving out the other buffers, *scratch*."
         (should-not (buffer-live-p own))
         (should (buffer-live-p shared))
         (should (equal (sw-workspace--get-names) '("main")))
-        (should-not (assoc "#1" sw-workspace-buffer-alist))
+        (should (length= sw-workspace-buffer-alist 1))
         (should (equal (sw-workspaces-test--buffers "main") '("shared")))))))
+
+(ert-deftest sw-workspaces-test-close-spares-other-frames ()
+  (sw-workspaces-test--in-main
+    (sw-workspace-new)
+    (let ((there (sw-workspaces-test--show "there"))
+          (tabs (frame-parameter nil 'tabs)))
+      ;; Batch has one frame, without its tabs it stands for a second one
+      (set-frame-parameter nil 'tabs nil)
+      (tab-bar-tabs)
+      (should (equal (sw-workspace--get-names) '("#1")))
+      (let ((here (sw-workspaces-test--show "here")))
+        (sw-workspace-new)
+        (tab-bar-close-tab-by-name "#1")
+        (should-not (buffer-live-p here)))
+      ;; Its workspace has the name of the one that was closed
+      (should (buffer-live-p there))
+      (set-frame-parameter nil 'tabs tabs)
+      (should (equal (sw-workspaces-test--buffers "#1") '("there"))))))
+
+(ert-deftest sw-workspaces-test-deleted-frame-shares-nothing ()
+  (sw-workspaces-test--in-main
+    (let ((buffer (sw-workspaces-test--show "a")))
+      ;; What a workspace of a frame that is gone leaves
+      (push (list (1+ sw-workspace--last-id) buffer) sw-workspace-buffer-alist)
+      (should-not (sw-workspace--own-buffers (sw-workspace--current-id)))
+      (sw-workspace--forget-deleted)
+      (should (equal (sw-workspace--own-buffers (sw-workspace--current-id))
+                     (list buffer))))))
 
 (ert-deftest sw-workspaces-test-rename-keeps-buffers ()
   (sw-workspaces-test--in-main
@@ -113,7 +141,6 @@ Without their prefix, and leaving out the other buffers, *scratch*."
     (tab-bar-rename-tab "project")
     (should (equal (sw-workspace--current-name) "project"))
     (should (equal (sw-workspaces-test--buffers "project") '("b")))
-    (should-not (assoc "#1" sw-workspace-buffer-alist))
     ;; An empty name, which would follow the buffer, gives a new one
     (tab-bar-rename-tab "")
     (should (equal (sw-workspace--current-name) "#1"))
