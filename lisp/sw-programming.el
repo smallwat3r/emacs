@@ -473,7 +473,8 @@ Works for both JS and TypeScript tree-sitter modes."
 
 (use-package make-mode
   :ensure nil
-  :mode ("Makefile.*" . makefile-mode))
+  ;; Makefile.dev and the like, Emacs knows the plain names
+  :mode ("/Makefile\\.[^/]*\\'" . makefile-gmake-mode))
 
 ;; ROS file support (messages, services, actions, launch)
 (use-package ros-face

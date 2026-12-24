@@ -132,5 +132,14 @@ what it returns with a newline, and fails on what starts indented."
     (should (eq (assoc-default (car case) auto-mode-alist #'string-match-p)
                 (cdr case)))))
 
+(ert-deftest sw-programming-test-makefile-mode ()
+  (dolist (case '(("/nowhere/Makefile" . makefile-gmake-mode)
+                  ("/nowhere/Makefile.dev" . makefile-gmake-mode)
+                  ;; Not all that is under a directory of that name
+                  ("/nowhere/Makefile-demo/main.py" . python-mode)
+                  ("/nowhere/Makefile.d/main.py" . python-mode)))
+    (should (eq (assoc-default (car case) auto-mode-alist #'string-match-p)
+                (cdr case)))))
+
 (provide 'sw-programming-test)
 ;;; sw-programming-test.el ends here
