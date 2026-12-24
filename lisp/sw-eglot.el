@@ -5,21 +5,26 @@
 
 ;;; Code:
 
+(require 'seq)
+
 (declare-function pet-executable-find "pet" (executable &optional search-globally))
+
+(defvar sw-eglot-servers
+  '(((python-ts-mode) "basedpyright-langserver" "--stdio")
+    ((rust-ts-mode) "rust-analyzer")
+    ((go-ts-mode) "gopls")
+    ((typescript-ts-mode js-ts-mode tsx-ts-mode)
+     "typescript-language-server" "--stdio")
+    ((bash-ts-mode) "bash-language-server" "start")
+    ((terraform-mode) "terraform-ls" "serve"))
+  "The LSP servers, each as ((MODE...) PROGRAM ARGUMENT...).
+As in `eglot-server-programs', which they go to.  Eglot starts in every
+MODE, and says when PROGRAM is missing.")
 
 (use-package eglot
   :ensure nil
   :commands (eglot-code-actions eglot-rename
              eglot-find-implementation)
-  :hook ((python-ts-mode
-          go-ts-mode
-          rust-ts-mode
-          typescript-ts-mode
-          tsx-ts-mode
-          js-ts-mode
-          bash-ts-mode
-          terraform-mode)
-         . eglot-ensure)
   :init
   ;; Disable inline diagnostics to keep the UI minimal
   (setq eglot-stay-out-of '(flymake))
@@ -35,19 +40,8 @@
   (eglot-ignored-server-capabilities '(:inlayHintProvider))
 
   :config
-  ;; Server configurations
-  (dolist (server '(((python-mode python-ts-mode)
-                     "basedpyright-langserver" "--stdio")
-                    ((rust-mode rust-ts-mode)
-                     "rust-analyzer")
-                    ((go-mode go-ts-mode)
-                     "gopls")
-                    ((typescript-ts-mode js-ts-mode tsx-ts-mode)
-                     "typescript-language-server" "--stdio")
-                    (terraform-mode
-                     "terraform-ls" "serve")))
-    (add-to-list 'eglot-server-programs
-                 (cons (car server) (cdr server))))
+  (dolist (server sw-eglot-servers)
+    (add-to-list 'eglot-server-programs server))
 
   ;; Never start an LSP server over Tramp. Treat remote boxes as if no
   ;; servers are installed, avoiding slow connections and "Server died"
@@ -58,25 +52,19 @@
 
 ;;; Missing servers
 
-(defvar sw-eglot-servers
-  '((python-ts-mode . "basedpyright-langserver")
-    (rust-ts-mode . "rust-analyzer")
-    (go-ts-mode . "gopls")
-    (typescript-ts-mode . "typescript-language-server")
-    (tsx-ts-mode . "typescript-language-server")
-    (js-ts-mode . "typescript-language-server")
-    (bash-ts-mode . "bash-language-server")
-    (terraform-mode . "terraform-ls"))
-  "The LSP server of each mode that starts eglot.")
-
 (defvar sw-eglot--servers-warned nil
   "The servers a warning has already said are missing.")
+
+(defun sw-eglot--server (mode)
+  "Return the program of the LSP server of MODE, nil if it has none."
+  (cadr (seq-find (lambda (server) (memq mode (car server)))
+                  sw-eglot-servers)))
 
 (defun sw-eglot-warn-missing-server ()
   "Warn that the LSP server of the current mode is missing, once for each.
 For the hook of the mode.  Its library says less, as Org loads those of
 its Babel languages with the first org file."
-  (when-let* ((server (alist-get major-mode sw-eglot-servers))
+  (when-let* ((server (sw-eglot--server major-mode))
               ((not (member server sw-eglot--servers-warned)))
               ;; No server is started there
               ((not (file-remote-p default-directory)))
@@ -89,9 +77,11 @@ its Babel languages with the first org file."
     (display-warning 'sw-eglot
                      (format "LSP server %s not found in PATH" server))))
 
-(dolist (entry sw-eglot-servers)
-  (add-hook (intern (format "%s-hook" (car entry)))
-            #'sw-eglot-warn-missing-server))
+(dolist (mode (mapcan (lambda (server) (copy-sequence (car server)))
+                      sw-eglot-servers))
+  (let ((hook (intern (format "%s-hook" mode))))
+    (add-hook hook #'eglot-ensure)
+    (add-hook hook #'sw-eglot-warn-missing-server)))
 
 ;; Consult integration for eglot
 (use-package consult-eglot

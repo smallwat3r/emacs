@@ -27,7 +27,7 @@
 
 (defun sw-eglot-test--warnings (mode &optional directory)
   "Return the warnings of two buffers of MODE, in DIRECTORY if given."
-  (let ((sw-eglot-servers '((sw-test-mode . "sw-test-server")))
+  (let ((sw-eglot-servers '(((sw-other-mode sw-test-mode) "sw-test-server" "--stdio")))
         (sw-eglot--servers-warned nil)
         warnings)
     (cl-letf (((symbol-function 'display-warning)
