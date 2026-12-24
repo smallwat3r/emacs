@@ -1,74 +1,59 @@
 # smallwat3r's Emacs
 
-Personal Emacs configuration in vanilla elisp. Requires Emacs 30+.
+Personal configuration in vanilla elisp, for Emacs 30 or later. Many of its
+keybindings and workflows come from years of using
+[Doom Emacs](https://github.com/doomemacs/doomemacs).
 
 ![Emacs screenshot](images/emacs.png)
 
-After years of using [Doom Emacs](https://github.com/doomemacs/doomemacs), many
-keybindings and workflows here are influenced by it.
-
 ## Installation
 
-Clone or symlink to `~/.emacs.d` and start Emacs. Packages install automatically
-on first run.
-
-## Package management
-
-Packages are managed with [elpaca](https://github.com/progfolio/elpaca), which
-provides async installation and version locking. Packages install automatically
-when Emacs starts. The lockfile `elpaca-lock.el` is version-controlled for
-reproducible installs.
-
-Common commands (run in Emacs after startup):
-
-- `M-x elpaca-update-all` - update all packages
-- `M-x elpaca-write-lock-file` - save current versions to lockfile
-
-Run `make` to see available commands:
-
-```
-$ make
-  help       Show this help
-  link       Symlink this directory to ~/.emacs.d
-  check      Smoke test: load config, its deferred modes and its leader keys
-  test       Run the ERT tests in batch, without loading the config
-  compile    Byte-compile each file on its own, fail on unknown sw- symbols
-  clean      Remove all installed packages
+```sh
+git clone https://github.com/smallwat3r/emacs.git
+cd emacs
+make link  # symlinks this directory to ~/.emacs.d
 ```
 
-## Claude Code sandbox
+The first start installs the packages, at the versions pinned in
+`elpaca-lock.el`. Some features need more:
 
-Claude Code runs inside a Docker container for sandboxing. The wrapper script
-and image live in their own repository,
-[claude-airlock](https://github.com/smallwat3r/claude-airlock), checked out at
-`~/code/claude-airlock` (see its README for what the sandbox does). `lisp/sw-claude-core.el` finds
-`claude-airlock` on the `PATH`, falling back to that checkout. The integration is split into
-`lisp/sw-claude*.el` modules, `lisp/sw-claude.el` lists what each one holds.
+- **Search:** `rg` and `fd`
+- **Languages:** their tree-sitter grammars, and the LSP servers listed in
+  `lisp/sw-eglot.el`
+- **Icons:** `M-x nerd-icons-install-fonts`
 
-The launcher's features are on `SPC r`, and all of them in one menu on
-`SPC r S` (`sw-claude-airlock-menu`): sessions with options of their own, a
-shell in the sandbox, the trace of a session, the image and the egress filter.
+## Finding your way
 
-Ending a session, with `SPC r k` or by killing its buffer, does not kill the
-launcher: it is told to end, stops the container and runs its checks (files
-that can run commands on the host, what the session reached on the network).
-The buffer goes once it is done, and what it reports is kept in
-`*claude-airlock*`. Killing the buffer a second time forces it.
+The leader key is `SPC`, or `C-SPC` outside normal state, and which-key shows
+what can follow it. `SPC m` holds the keys of the current mode.
 
-Each session runs in a tmux of its own on the host (`sw-claude-tmux`, on when
-tmux is installed, `no-tmux` in the session options turns it off for one), so
-`claude-airlock --attach` reaches it from another terminal, over SSH from the
-phone or the laptop. Ending it works as above, and `sw-claude-detach` (`D` in
-the menu) closes its buffer and leaves it running. `SPC r s` lists the
-sessions of every project, those in tmux that no buffer shows too, each said to
-be in tmux or not, and picking one of those attaches it in a new buffer. A
-project with several sessions offers them all the same way wherever Claude asks
-which one, and the one session of a project with no buffer is attached by
-`SPC r t`. The sandbox shell and `SPC r g` never run in tmux.
+`init.el` loads the modules of `lisp/`, one for each area, and most keys are in
+`lisp/sw-keybindings.el`.
 
-To upgrade the pinned versions of the image, then rebuild it:
+## Maintenance
 
-```
-M-x sw-claude-upgrade-sandbox
-M-x sw-claude-rebuild-sandbox
-```
+[elpaca](https://github.com/progfolio/elpaca) manages the packages. To update
+them, run `M-x elpaca-update-all`, then `M-x elpaca-write-lock-file` to pin the
+new versions.
+
+`make` lists the available commands. CI runs `make test`, `make compile` and
+`make check`.
+
+## Claude Code
+
+Claude Code runs in terminal buffers, inside the Docker sandbox of
+[claude-airlock](https://github.com/smallwat3r/claude-airlock), found on the
+`PATH` or at `~/code/claude-airlock`.
+
+| Key       | Action                                                         |
+| --------- | -------------------------------------------------------------- |
+| `SPC r c` | Start a session in the project                                 |
+| `SPC r t` | Show or hide the session                                       |
+| `SPC r s` | Switch to a session of any project                             |
+| `SPC r k` | End the session, after the checks of the sandbox               |
+| `SPC r S` | Menu: options, worktrees, shell, trace, image, egress filter   |
+
+When tmux is installed, a session outlives its buffer once detached (`D` in the
+menu), and `claude-airlock --attach` reaches it from another terminal.
+
+The commentary of `lisp/sw-claude.el` describes how it all fits together.
