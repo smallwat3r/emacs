@@ -15,7 +15,7 @@ link: ## Symlink this directory to ~/.emacs.d
 
 # early-init.el turns garbage collection off, and in batch nothing turns it
 # on again: installing the packages would take more than 10GB of memory
-check: ## Smoke test: load config, its deferred modes and its leader keys
+check: ## Smoke test: load config, its leader keys, what it uses of packages
 	$(EMACS) --batch --init-directory=$(CURDIR) \
 		--eval '(setq debug-on-error t)' \
 		-l $(CURDIR)/early-init.el \
@@ -27,7 +27,8 @@ check: ## Smoke test: load config, its deferred modes and its leader keys
 		--eval '(setq save-place-file (make-temp-name "/tmp/check-places"))' \
 		--eval "(run-hooks 'sw-first-input-hook 'sw-first-file-hook 'sw-first-buffer-hook)" \
 		--eval '(message "Config loaded OK")' \
-		-l $(CURDIR)/test/sw-bindings-check.el -f sw-bindings-check-batch
+		-l $(CURDIR)/test/sw-bindings-check.el -f sw-bindings-check-batch \
+		-l $(CURDIR)/test/sw-packages-check.el -f sw-packages-check-batch
 
 # Each file in an Emacs of its own, so that a module one of them
 # forgets to require is not loaded by another
