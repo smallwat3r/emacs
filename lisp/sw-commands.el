@@ -9,6 +9,8 @@
 (require 'sw-user)
 (require 'sw-workspaces)
 
+(defvar consult-fd-args)
+
 ;;; Buffer/File commands
 
 (defun sw-show-buffer-path ()
@@ -154,12 +156,29 @@ When deleting single space, also deletes trailing symbol and word."
 
 ;;; Find file commands
 
+(defconst sw-find-command
+  '("find" "." "-name" ".git" "-prune" "-o" "-type" "f" "-print")
+  "What lists the files of a directory on a host that has no fd.")
+
+(defun sw--files-here ()
+  "Return the files under `default-directory', on the host it is on.
+Their names are relative to it.  A directory that cannot be read makes
+fd or find fail, the files of the others still count."
+  (with-temp-buffer
+    (let ((command (if (executable-find (car consult-fd-args) t)
+                       (append consult-fd-args '("--type" "f"))
+                     sw-find-command)))
+      (apply #'process-file (car command) nil '(t nil) nil (cdr command)))
+    (mapcar (lambda (file) (string-remove-prefix "./" file))
+            (split-string (buffer-string) "\n" t))))
+
 (defun sw-find-file-in (dir)
   "Pick a file under DIR, all files listed up front, matched with orderless."
   (require 'consult)
   (let* ((default-directory (file-name-as-directory (expand-file-name dir)))
-         ;; synchronous fd, fine for project sized trees, use consult-fd for huge ones
-         (files (apply #'process-lines (append consult-fd-args '("--type" "f")))))
+         ;; Synchronous, fine for project sized trees, use consult-fd for huge ones
+         (files (or (sw--files-here)
+                    (user-error "No file under %s" default-directory))))
     (find-file (completing-read "File: " files nil t))))
 
 (defun sw-find-file-here ()

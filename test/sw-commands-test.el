@@ -12,6 +12,10 @@
 (require 'sw-workspaces)
 (require 'sw-claude)
 
+(defvar consult-fd-args)
+;; Not special by default, and `require' only sees a dynamic binding
+(defvar features)
+
 (defun sw-commands-test--killed (text)
   "Return what `sw-backward-kill-word' would kill at the end of TEXT."
   (with-temp-buffer
@@ -41,6 +45,54 @@
   ;; Letters outside ASCII are dropped
   (should (equal (sw-notes--slug "Café") "caf"))
   (should (equal (sw-notes--slug "!!!") "")))
+
+;;; Finding a file
+
+(defun sw-commands-test--files (program directory)
+  "Return the files offered under DIRECTORY, fd being PROGRAM."
+  (let ((features (cons 'consult features))
+        (consult-fd-args (list program))
+        offered)
+    (cl-letf (((symbol-function 'completing-read)
+               (lambda (_prompt files &rest _)
+                 (setq offered files)
+                 (car files)))
+              ((symbol-function 'find-file) #'ignore))
+      (sw-find-file-in directory))
+    (sort offered #'string<)))
+
+(ert-deftest sw-commands-test-find-file-in ()
+  (sw-test-with-temp-dir
+    (make-directory "tree/a dir" t)
+    (make-directory "tree/.git" t)
+    (dolist (file '("tree/one" "tree/a dir/two" "tree/.hidden" "tree/.git/config"))
+      (with-temp-file file))
+    ;; With find when there is no fd, as on most remote hosts
+    (should (equal (sw-commands-test--files "sw-test-missing" "tree")
+                   '(".hidden" "a dir/two" "one")))
+    ;; What fd lists counts even if it fails on some directory
+    (sw-test-with-fake-program "sw-test-fd" "echo \"$1 $2\"; pwd; exit 1"
+      (should (equal (sw-commands-test--files "sw-test-fd" "tree")
+                     (sort (list "--type f"
+                                 (directory-file-name
+                                  (file-truename (expand-file-name "tree"))))
+                           #'string<))))
+    (make-directory "empty")
+    (should-error (sw-commands-test--files "sw-test-missing" "empty")
+                  :type 'user-error)))
+
+(ert-deftest sw-commands-test-find-file-in-asks-the-host-of-the-directory ()
+  (let (listed)
+    (cl-letf (((symbol-function 'executable-find)
+               (lambda (_program &optional remote) (not remote)))
+              ((symbol-function 'process-file)
+               (lambda (program &rest _)
+                 (setq listed (cons program default-directory))
+                 (insert "./etc/hosts\n")
+                 0)))
+      (should (equal (sw-commands-test--files "fd" "/ssh:host:/srv")
+                     '("etc/hosts"))))
+    (should (equal listed '("find" . "/ssh:host:/srv/")))))
 
 ;;; Killing a buffer
 
