@@ -10,12 +10,12 @@
 (declare-function pet-executable-find "pet" (executable &optional search-globally))
 
 (defvar sw-eglot-servers
-  '(((python-ts-mode) "basedpyright-langserver" "--stdio")
+  '(((python-ts-mode python-mode) "basedpyright-langserver" "--stdio")
     ((rust-ts-mode) "rust-analyzer")
     ((go-ts-mode) "gopls")
-    ((typescript-ts-mode js-ts-mode tsx-ts-mode)
+    ((typescript-ts-mode tsx-ts-mode js-ts-mode js-mode)
      "typescript-language-server" "--stdio")
-    ((bash-ts-mode) "bash-language-server" "start")
+    ((bash-ts-mode sh-mode) "bash-language-server" "start")
     ((terraform-mode) "terraform-ls" "serve"))
   "The LSP servers, each as ((MODE...) PROGRAM ARGUMENT...).
 As in `eglot-server-programs', which they go to.  Eglot starts in every

@@ -5,6 +5,7 @@
 
 ;;; Code:
 
+(require 'pcase)
 (require 'seq)
 (require 'sw-lib)
 
@@ -12,6 +13,8 @@
 (defvar treesit-font-lock-feature-list)
 (defvar treesit-language-source-alist)
 (defvar python-shell-interpreter)
+(declare-function treesit-install-language-grammar "treesit"
+                  (lang &optional out-dir))
 (declare-function treesit-font-lock-rules "treesit" (&rest query-specs))
 (declare-function treesit-font-lock-recompute-features "treesit"
                   (&optional add-list remove-list language))
@@ -45,41 +48,120 @@ Runs after `treesit-major-mode-setup'."
           (append (nth 1 treesit-font-lock-feature-list) hit))
     (treesit-font-lock-recompute-features)))
 
+;; Each at the last release that a tree-sitter library without version 15 of
+;; the format loads, as that of Emacs 30 can be
+(defconst sw-treesit-grammars
+  '((bash "https://github.com/tree-sitter/tree-sitter-bash" "v0.23.3")
+    (c "https://github.com/tree-sitter/tree-sitter-c" "v0.23.6")
+    (cpp "https://github.com/tree-sitter/tree-sitter-cpp" "v0.23.4")
+    (css "https://github.com/tree-sitter/tree-sitter-css" "v0.23.2")
+    (dockerfile "https://github.com/camdencheek/tree-sitter-dockerfile"
+                "v0.2.0")
+    (go "https://github.com/tree-sitter/tree-sitter-go" "v0.23.4")
+    (gomod "https://github.com/camdencheek/tree-sitter-go-mod" "v1.1.0")
+    (java "https://github.com/tree-sitter/tree-sitter-java" "v0.23.5")
+    (javascript "https://github.com/tree-sitter/tree-sitter-javascript"
+                "v0.23.1")
+    (json "https://github.com/tree-sitter/tree-sitter-json" "v0.24.8")
+    (lua "https://github.com/tree-sitter-grammars/tree-sitter-lua" "v0.3.0")
+    (python "https://github.com/tree-sitter/tree-sitter-python" "v0.23.6")
+    (ruby "https://github.com/tree-sitter/tree-sitter-ruby" "v0.23.1")
+    (rust "https://github.com/tree-sitter/tree-sitter-rust" "v0.23.3")
+    (toml "https://github.com/tree-sitter-grammars/tree-sitter-toml" "v0.7.0")
+    (tsx "https://github.com/tree-sitter/tree-sitter-typescript"
+         "v0.23.2" "tsx/src")
+    (typescript "https://github.com/tree-sitter/tree-sitter-typescript"
+                "v0.23.2" "typescript/src")
+    (typst "https://github.com/uben0/tree-sitter-typst" "v0.11.0")
+    (yaml "https://github.com/tree-sitter-grammars/tree-sitter-yaml" "v0.7.2"))
+  "The grammars of the modes used here, as `treesit-language-source-alist'.")
+
+(defconst sw-treesit-remaps
+  '((c-mode c-ts-mode c)
+    (c++-mode c++-ts-mode cpp)
+    (c-or-c++-mode c-or-c++-ts-mode c cpp)
+    (css-mode css-ts-mode css)
+    (java-mode java-ts-mode java)
+    (js-mode js-ts-mode javascript)
+    ;; An alias of `js-mode', but the one `auto-mode-alist' names, and
+    ;; remapping does not resolve aliases
+    (javascript-mode js-ts-mode javascript)
+    (js-json-mode json-ts-mode json)
+    (python-mode python-ts-mode python)
+    (ruby-mode ruby-ts-mode ruby)
+    (sh-mode bash-ts-mode bash)
+    (conf-toml-mode toml-ts-mode toml))
+  "The modes to replace, each as (MODE TREE-SITTER-MODE GRAMMAR...).
+Only built-in modes can be, the other tree-sitter modes register their
+own `auto-mode-alist' entries.")
+
+(defun sw-treesit--missing (languages)
+  "Return those of LANGUAGES that have no grammar here."
+  (if (treesit-available-p)
+      (seq-remove #'treesit-language-available-p languages)
+    languages))
+
+(defun sw-treesit-remap-modes ()
+  "Replace the modes of `sw-treesit-remaps' whose grammars are there.
+Without its grammar a tree-sitter mode has no colours, nor any of what
+the mode it replaces does without one."
+  (setq major-mode-remap-alist
+        (seq-keep (pcase-lambda (`(,mode ,ts-mode . ,languages))
+                    (unless (sw-treesit--missing languages)
+                      (cons mode ts-mode)))
+                  sw-treesit-remaps)))
+
+(defvar sw-treesit--warned nil
+  "The grammars a warning has already said are missing.")
+
+(defun sw-treesit-warn-missing-grammar ()
+  "Warn that the grammar of the mode of this file is missing, once for each.
+For the hooks of the modes of `sw-treesit-remaps'."
+  (when-let* ((buffer-file-name)
+              (missing (seq-difference
+                        (sw-treesit--missing
+                         (cddr (assq major-mode sw-treesit-remaps)))
+                        sw-treesit--warned)))
+    (setq sw-treesit--warned (append missing sw-treesit--warned))
+    (display-warning
+     'sw-treesit
+     (format-message "No grammar of %s, `sw-treesit-install-grammars' installs it"
+                     (mapconcat #'symbol-name missing ", ")))))
+
+(defun sw-treesit-install-grammars ()
+  "Install the grammars of `sw-treesit-grammars' that are missing.
+They are compiled here, which takes git and a C and C++ compiler.  Files
+opened after that are in the modes that need them."
+  (interactive)
+  (unless (treesit-available-p)
+    (user-error "This Emacs was built without tree-sitter"))
+  (require 'treesit)
+  (let ((missing (sw-treesit--missing (mapcar #'car sw-treesit-grammars)))
+        (treesit-language-source-alist sw-treesit-grammars))
+    ;; One that fails warns, the others are still installed
+    (mapc #'treesit-install-language-grammar missing)
+    (sw-treesit-remap-modes)
+    (let ((failed (sw-treesit--missing missing)))
+      (message "Installed %d grammar(s)%s"
+               (- (length missing) (length failed))
+               (if failed
+                   (format ", failed: %s" (mapconcat #'symbol-name failed ", "))
+                 "")))))
+
 (use-package treesit
   :ensure nil
   :custom
   (treesit-font-lock-level 2)
   :init
-  ;; Grammars not bundled with Emacs, install with
-  ;; `treesit-install-language-grammar'.  Not in :custom, which leaves out a
-  ;; variable that is no user option and not defined yet.  Each at the last
-  ;; release that a tree-sitter library without version 15 of the format
-  ;; loads, as that of Emacs 30 can be
-  (setq treesit-language-source-alist
-        '((gomod "https://github.com/camdencheek/tree-sitter-go-mod" "v1.1.0")
-          (typst "https://github.com/uben0/tree-sitter-typst" "v0.11.0")
-          (lua "https://github.com/tree-sitter-grammars/tree-sitter-lua" "v0.3.0")
-          (dockerfile "https://github.com/camdencheek/tree-sitter-dockerfile"
-                      "v0.2.0")))
-  ;; Set eagerly so the very first file opened remaps; treesit itself
-  ;; loads on demand when a ts mode starts
-  ;; Only built-in modes can be remapped, the other ts modes register
-  ;; their own `auto-mode-alist' entries
-  (setq major-mode-remap-alist
-        '((c-mode . c-ts-mode)
-          (c++-mode . c++-ts-mode)
-          (c-or-c++-mode . c-or-c++-ts-mode)
-          (css-mode . css-ts-mode)
-          (java-mode . java-ts-mode)
-          (js-mode . js-ts-mode)
-          ;; An alias of `js-mode', but the one `auto-mode-alist' names,
-          ;; and remapping does not resolve aliases
-          (javascript-mode . js-ts-mode)
-          (js-json-mode . json-ts-mode)
-          (python-mode . python-ts-mode)
-          (ruby-mode . ruby-ts-mode)
-          (sh-mode . bash-ts-mode)
-          (conf-toml-mode . toml-ts-mode)))
+  ;; Not in :custom, which leaves out a variable that is no user option and
+  ;; not defined yet
+  (setq treesit-language-source-alist sw-treesit-grammars)
+  ;; Eagerly, so that the very first file opened remaps; treesit itself loads
+  ;; on demand when a ts mode starts
+  (sw-treesit-remap-modes)
+  (dolist (remap sw-treesit-remaps)
+    (add-hook (intern (format "%s-hook" (car remap)))
+              #'sw-treesit-warn-missing-grammar))
   :config
   (advice-add 'treesit-major-mode-setup :after
               #'sw-treesit-promote-font-lock-features))
@@ -377,7 +459,8 @@ Works for both JS and TypeScript tree-sitter modes."
 
 (use-package js
   :ensure nil
-  :mode ("\\.[cm]js\\'" . js-ts-mode)
+  ;; Replaced by `js-ts-mode' as those of the others are
+  :mode ("\\.[cm]js\\'" . js-mode)
   :custom
   (js-indent-level 2)
   :config
@@ -406,9 +489,9 @@ Works for both JS and TypeScript tree-sitter modes."
 
 ;;; JSON/YAML
 
+;; Emacs opens .json files in `js-json-mode', see `sw-treesit-remaps'
 (use-package json-ts-mode
   :ensure nil
-  :mode "\\.json\\'"
   :hook (json-ts-mode . (lambda () (setq-local tab-width 2))))
 
 (use-package yaml-ts-mode

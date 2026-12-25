@@ -5,12 +5,19 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'ert)
 (require 'python)
 (require 'sw-test-helpers)
 
 (declare-function sw-format-region "sw-programming" ())
 (declare-function sw-python-toggle-fstring "sw-programming" ())
+(declare-function sw-treesit-install-grammars "sw-programming" ())
+(declare-function sw-treesit-remap-modes "sw-programming" ())
+(declare-function sw-treesit-warn-missing-grammar "sw-programming" ())
+(defvar sw-treesit--warned)
+(defvar sw-treesit-grammars)
+(defvar sw-treesit-remaps)
 
 (sw-test-require 'sw-programming)
 
@@ -115,15 +122,79 @@ what it returns with a newline, and fails on what starts indented."
 
 ;;; Modes
 
+(defmacro sw-programming-test--with-grammars (languages &rest body)
+  "Run BODY with modes remapped as they are with the grammars of LANGUAGES."
+  (declare (indent 1) (debug t))
+  `(cl-letf (((symbol-function 'treesit-available-p) #'always)
+             ((symbol-function 'treesit-language-available-p)
+              (lambda (language &optional _) (memq language ,languages))))
+     (let (major-mode-remap-alist)
+       (sw-treesit-remap-modes)
+       ,@body)))
+
+(defun sw-programming-test--mode (file)
+  "Return the mode FILE opens in."
+  (major-mode-remap (assoc-default file auto-mode-alist #'string-match-p)))
+
 (ert-deftest sw-programming-test-javascript-mode ()
-  (dolist (file '("a.js" "a.jsx" "a.mjs" "a.cjs"))
-    (ert-info (file)
-      (let ((mode (assoc-default file auto-mode-alist #'string-match-p)))
-        (should (eq (major-mode-remap mode) 'js-ts-mode)))))
-  ;; Scripts without an extension, by their #! line
-  (should (eq (major-mode-remap
-               (assoc-default "node" interpreter-mode-alist #'string-match-p))
-              'js-ts-mode)))
+  (sw-programming-test--with-grammars '(javascript)
+    (dolist (file '("a.js" "a.jsx" "a.mjs" "a.cjs"))
+      (ert-info (file)
+        (should (eq (sw-programming-test--mode file) 'js-ts-mode))))
+    ;; Scripts without an extension, by their #! line
+    (should (eq (major-mode-remap
+                 (assoc-default "node" interpreter-mode-alist #'string-match-p))
+                'js-ts-mode))))
+
+(ert-deftest sw-programming-test-plain-mode-without-a-grammar ()
+  (sw-programming-test--with-grammars '(c json)
+    (dolist (case '(("a.json" . json-ts-mode)
+                    ("a.c" . c-ts-mode)
+                    ;; Takes both, a header can be of either
+                    ("a.h" . c-or-c++-mode)
+                    ("a.py" . python-mode)
+                    ("a.mjs" . js-mode)
+                    ("a.sh" . sh-mode)))
+      (ert-info ((car case))
+        (should (eq (sw-programming-test--mode (car case)) (cdr case)))))))
+
+(ert-deftest sw-programming-test-warns-once-of-a-missing-grammar ()
+  (let (sw-treesit--warned warnings)
+    (cl-letf (((symbol-function 'display-warning)
+               (lambda (_type message &rest _) (push message warnings))))
+      (sw-programming-test--with-grammars '(json)
+        (dolist (case '((js-json-mode "/a.json") (python-mode "/a.py")
+                        (python-mode "/b.py") (text-mode "/a.txt")
+                        ;; Not the code blocks of an Org file
+                        (ruby-mode nil)))
+          (with-temp-buffer
+            (setq major-mode (car case)
+                  buffer-file-name (cadr case))
+            (sw-treesit-warn-missing-grammar)
+            (setq buffer-file-name nil)))))
+    (should (length= warnings 1))
+    (should (string-prefix-p "No grammar of python, " (car warnings)))))
+
+(ert-deftest sw-programming-test-install-grammars ()
+  (let ((there '(python))
+        (inhibit-message t)
+        installed)
+    (cl-letf (((symbol-function 'treesit-available-p) #'always)
+              ((symbol-function 'treesit-language-available-p)
+               (lambda (language &optional _) (memq language there)))
+              ((symbol-function 'treesit-install-language-grammar)
+               (lambda (language &rest _)
+                 (push language installed)
+                 (unless (eq language 'ruby)
+                   (push language there)))))
+      (let (major-mode-remap-alist)
+        (should (equal (sw-treesit-install-grammars)
+                       (format "Installed %d grammar(s), failed: ruby"
+                               (- (length sw-treesit-grammars) 2))))
+        (should-not (memq 'python installed))
+        (should (assq 'python-mode major-mode-remap-alist))
+        (should (assq 'c-mode major-mode-remap-alist))
+        (should-not (assq 'ruby-mode major-mode-remap-alist))))))
 
 (ert-deftest sw-programming-test-go-mod-mode ()
   (dolist (case '(("/src/go.mod" . go-mod-ts-mode)
@@ -143,11 +214,15 @@ what it returns with a newline, and fails on what starts indented."
 
 (ert-deftest sw-programming-test-grammars-to-install ()
   (require 'treesit)
-  (dolist (language '(gomod typst lua dockerfile))
-    (ert-info ((symbol-name language))
+  (dolist (grammar sw-treesit-grammars)
+    (ert-info ((symbol-name (car grammar)))
       ;; At a release, never at whatever is the latest
-      (should (string-prefix-p
-               "v" (nth 2 (assq language treesit-language-source-alist)))))))
+      (should (string-prefix-p "v" (nth 2 grammar)))
+      (should (member grammar treesit-language-source-alist))))
+  ;; None that a mode needs is left out
+  (dolist (remap sw-treesit-remaps)
+    (dolist (language (cddr remap))
+      (should (assq language sw-treesit-grammars)))))
 
 (provide 'sw-programming-test)
 ;;; sw-programming-test.el ends here

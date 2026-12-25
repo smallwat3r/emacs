@@ -18,7 +18,8 @@ The first start installs the packages, at the versions pinned in
 `elpaca-lock.el`. Some features need more:
 
 - **Search:** `rg` and `fd`
-- **Languages:** their tree-sitter grammars, and the LSP servers listed in
+- **Languages:** their tree-sitter grammars, `M-x sw-treesit-install-grammars`
+  compiles those that are missing, and the LSP servers listed in
   `lisp/sw-eglot.el`
 - **Icons:** `M-x nerd-icons-install-fonts`
 
