@@ -10,6 +10,8 @@
 (require 'sw-workspaces)
 
 (defvar consult-fd-args)
+(declare-function ucs-normalize-NFC-string "ucs-normalize" (str))
+(declare-function ucs-normalize-NFD-string "ucs-normalize" (str))
 
 ;;; Buffer/File commands
 
@@ -204,10 +206,16 @@ fd or find fail, the files of the others still count."
 
 (defun sw-notes--slug (title)
   "Return the file name, without extension, of a note named TITLE.
-Its letters and digits in lower case, each run of anything else a
-single hyphen, none at either end."
-  (string-trim (replace-regexp-in-string "[^a-z0-9]+" "-" (downcase title))
-               "-" "-"))
+Its letters, without their accents, and digits in lower case, each run
+of anything else a single hyphen, none at either end."
+  (require 'ucs-normalize)
+  (let ((plain (ucs-normalize-NFC-string
+                (replace-regexp-in-string
+                 ;; The accents, once apart from their letters
+                 "[\u0300-\u036f]" ""
+                 (ucs-normalize-NFD-string (downcase title))))))
+    (string-trim (replace-regexp-in-string "[^[:alnum:]]+" "-" plain)
+                 "-" "-")))
 
 (defun sw-notes-new (title)
   "Create a new txt note named after TITLE."

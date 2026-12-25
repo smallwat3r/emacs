@@ -42,8 +42,11 @@
   (should (equal (sw-notes--slug "  --Meeting  2026/12/16--  ")
                  "meeting-2026-12-16"))
   (should (equal (sw-notes--slug "already-a-slug") "already-a-slug"))
-  ;; Letters outside ASCII are dropped
-  (should (equal (sw-notes--slug "Café") "caf"))
+  ;; Letters lose their accents, those that are more than that are kept
+  (should (equal (sw-notes--slug "Café crème à Paris") "cafe-creme-a-paris"))
+  (should (equal (sw-notes--slug "ÉTÉ") "ete"))
+  (should (equal (sw-notes--slug "Straße, cœur") "straße-cœur"))
+  (should (equal (sw-notes--slug "がく 2") "がく-2"))
   (should (equal (sw-notes--slug "!!!") "")))
 
 ;;; Finding a file
