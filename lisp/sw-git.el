@@ -145,8 +145,10 @@ command of the git config is looked up here, and run as it is.")
   :config
   ;; Show deleted lines indicator in margin (more visible than fringe)
   (diff-hl-margin-mode 1)
-  ;; Update diff indicators as you type, not just on save
-  (diff-hl-flydiff-mode 1)
+  ;; Update diff indicators as you type, not just on save.  In PRoot each
+  ;; update runs git for long enough to be felt, there it is on save only
+  (unless sw-is-proot
+    (diff-hl-flydiff-mode 1))
   ;; Integration with magit
   (add-hook 'magit-post-refresh-hook #'diff-hl-magit-post-refresh))
 
