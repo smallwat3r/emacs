@@ -68,14 +68,19 @@ that waits for its user would else say so to nobody."
      :sentinel
      (lambda (proc _event)
        (unless (process-live-p proc)
-         (if (zerop (process-exit-status proc))
-             (progn
-               (message "%s: done" cmd)
-               (when on-success (funcall on-success)))
-           (message "%s failed: %s" cmd
-                    (with-current-buffer (process-buffer proc)
-                      (string-trim (buffer-string)))))
-         (kill-buffer (process-buffer proc)))))))
+         (let* ((buffer (process-buffer proc))
+                ;; Killing the buffer is what ended COMMAND if it is gone
+                (output (if (buffer-live-p buffer)
+                            (with-current-buffer buffer
+                              (string-trim (buffer-string)))
+                          "its buffer was killed")))
+           (if (zerop (process-exit-status proc))
+               (progn
+                 (message "%s: done" cmd)
+                 (when on-success (funcall on-success)))
+             (message "%s failed: %s" cmd output))
+           (when (buffer-live-p buffer)
+             (kill-buffer buffer))))))))
 
 (defun sw-command-buffer (name command)
   "Run COMMAND (a list of program and arguments) and show its output.

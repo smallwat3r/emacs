@@ -5,6 +5,7 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'ert)
 (require 'sw-lib)
 
@@ -43,6 +44,38 @@
     (should (equal (sw-string-reindent (sw-string-reindent code "\t" "") "" "\t")
                    code)))
   (should (equal (sw-string-reindent "a\n b" "" "  ") "  a\n   b")))
+
+;;; Running a command
+
+(defun sw-lib-test--said-of-running (command &optional during)
+  "Run COMMAND with `sw-run-async', return the last it said.
+DURING is called with its process before it ends."
+  (let (said)
+    (cl-letf (((symbol-function 'message)
+               (lambda (format &rest args)
+                 (setq said (apply #'format format args)))))
+      (let* ((process (sw-run-async command))
+             (buffer (process-buffer process)))
+        (when during
+          (funcall during process))
+        (with-timeout (5 (error "Still running"))
+          (while (string-suffix-p "..." said)
+            (accept-process-output process 0.05)))
+        (should-not (buffer-live-p buffer))))
+    said))
+
+(ert-deftest sw-lib-test-run-async ()
+  (should (equal (sw-lib-test--said-of-running '("true")) "true: done"))
+  (should (equal (sw-lib-test--said-of-running '("sh" "-c" "echo no; exit 1"))
+                 "sh -c echo no; exit 1 failed: no")))
+
+(ert-deftest sw-lib-test-run-async-with-its-buffer-killed ()
+  (should (equal (sw-lib-test--said-of-running
+                  '("sleep" "10")
+                  (lambda (process)
+                    (let ((kill-buffer-query-functions nil))
+                      (kill-buffer (process-buffer process)))))
+                 "sleep 10 failed: its buffer was killed")))
 
 (provide 'sw-lib-test)
 ;;; sw-lib-test.el ends here
