@@ -28,6 +28,11 @@ MODE, and says when PROGRAM is missing.")
 ;; Flymake runs, but shows nothing unasked, to keep the UI minimal:
 ;; `consult-flymake' lists what it found.
 
+;; Flymake with the fix of CVE-2024-53920 runs no backend in a file that is
+;; not trusted, unless it is known to be safe.  That of Eglot only shows what
+;; the server said, newer versions of Eglot say so themselves
+(put 'eglot-flymake-backend 'flymake-always-safe t)
+
 (use-package flymake
   :ensure nil
   :custom

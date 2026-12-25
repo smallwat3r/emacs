@@ -73,20 +73,24 @@
 (ert-deftest sw-eglot-test-diagnostics-are-there-but-not-shown ()
   (require 'eglot)
   (should-not (memq 'flymake eglot-stay-out-of))
-  (with-temp-buffer
-    (insert "text")
-    (setq-local flymake-diagnostic-functions '(sw-eglot-test--report))
-    (flymake-mode)
-    (run-hooks 'eglot-managed-mode-hook)
-    (flymake-start)
-    ;; Those Eglot sends with a request for code actions
-    (should (length= (flymake-diagnostics) 1))
-    (let ((overlays (overlays-in (point-min) (point-max))))
-      (should overlays)
-      (dolist (overlay overlays)
-        (should-not (overlay-get overlay 'face))
-        (should-not (overlay-get overlay 'before-string))))
-    (should-not (memq 'flymake-eldoc-function eldoc-documentation-functions))))
+  ;; Under the name of the backend of Eglot, a fixed Flymake runs no other in
+  ;; a buffer that is not trusted, as this one
+  (cl-letf (((symbol-function 'eglot-flymake-backend) #'sw-eglot-test--report))
+    (with-temp-buffer
+      (insert "text")
+      (setq-local flymake-diagnostic-functions '(eglot-flymake-backend))
+      (flymake-mode)
+      (run-hooks 'eglot-managed-mode-hook)
+      (flymake-start)
+      ;; Those Eglot sends with a request for code actions
+      (should (length= (flymake-diagnostics) 1))
+      (let ((overlays (overlays-in (point-min) (point-max))))
+        (should overlays)
+        (dolist (overlay overlays)
+          (should-not (overlay-get overlay 'face))
+          (should-not (overlay-get overlay 'before-string))))
+      (should-not (memq 'flymake-eldoc-function
+                        eldoc-documentation-functions)))))
 
 (provide 'sw-eglot-test)
 ;;; sw-eglot-test.el ends here
