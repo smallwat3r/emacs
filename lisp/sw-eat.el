@@ -15,7 +15,6 @@
 (require 'sw-workspaces)
 
 (defvar eat-terminal)
-(defvar eat-enable-shell-integration)
 (defvar eat--synchronize-scroll-function)
 (defvar eat--install-path)
 (defvar eat--semi-char-mode)
@@ -196,7 +195,6 @@ has printed something, through a one-shot buffer-local
     (with-current-buffer buf
       (setq sw-eat--remote-prefix prefix)
       (rename-buffer (sw-eat--buffer-for-dir default-directory) t)
-      (setq-local eat-enable-shell-integration nil)
       (letrec ((init (lambda ()
                        (remove-hook 'eat-update-hook init t)
                        (sw-eat--send-tramp-init proc prefix))))
@@ -215,7 +213,6 @@ For `eat-exec-hook'."
   ;; Default 128K chars is ~650 lines once Claude pads lines to window
   ;; width, long answers get truncated out of the buffer
   (eat-term-scrollback-size (* 4 1024 1024))
-  (eat-enable-shell-integration nil)
   (eat-enable-shell-prompt-annotation nil)
   ;; Whatever a terminal prints could otherwise change its directory, to a
   ;; remote one too, which has TRAMP connect to that host
