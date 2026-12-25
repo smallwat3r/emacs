@@ -8,11 +8,14 @@
 
 (require 'eieio)
 (require 'ert)
+(require 'seq)
 (require 'sw-test-helpers)
 
 (declare-function sw-magit-diff--annotate-hunk "sw-git"
                   (section fmt blank old-face new-face))
 (declare-function sw-magit-diff--hunk-max-line "sw-git" (section))
+
+(defvar sw-magit-ssh-command)
 
 (sw-test-require 'sw-git)
 
@@ -79,6 +82,42 @@ OLD and NEW are its ranges, (START LENGTH)."
                   (sw-git-test-hunk :combined t :from-range '(8 4)
                                     :to-range '(9 4)))))
   (should (zerop (sw-magit-diff--hunk-max-line (sw-git-test-hunk)))))
+
+;;; The ssh of Magit
+
+(defun sw-git-test--ssh-arguments (&optional command)
+  "Return the arguments git gives ssh in a repository, a line each.
+COMMAND is the core.sshCommand of its config, none when nil."
+  (sw-test-with-git-repo
+    (when command
+      (sw-test-git "config" "core.sshCommand" command))
+    (sw-test-with-fake-program "ssh"
+        ;; git first asks what kind of ssh it is, with -G
+        (format "[ \"$1\" = -G ] || printf '%%s\\n' \"$@\" > %s; exit 1"
+                (shell-quote-argument (expand-file-name "arguments")))
+      (let ((process-environment
+             (cons (concat "GIT_SSH_COMMAND=" sw-magit-ssh-command)
+                   process-environment)))
+        (call-process "git" nil nil nil "ls-remote" "ssh://host/a repo")))
+    (with-temp-buffer
+      (insert-file-contents "arguments")
+      (split-string (buffer-string) "\n" t))))
+
+(ert-deftest sw-git-test-ssh-command ()
+  (let ((arguments (sw-git-test--ssh-arguments)))
+    (should (member "ConnectTimeout=10" arguments))
+    ;; IPv6 is left on
+    (should-not (member "-4" arguments))
+    ;; What git asks for is still one argument
+    (should (equal (last arguments 2)
+                   '("host" "git-upload-pack '/a repo'")))))
+
+(ert-deftest sw-git-test-ssh-command-of-the-git-config ()
+  (let ((arguments (sw-git-test--ssh-arguments "ssh -i '/keys/my work'")))
+    (should (equal (seq-take arguments 2) '("-i" "/keys/my work")))
+    (should-not (member "ConnectTimeout=10" arguments))
+    (should (equal (last arguments 2)
+                   '("host" "git-upload-pack '/a repo'")))))
 
 (provide 'sw-git-test)
 ;;; sw-git-test.el ends here

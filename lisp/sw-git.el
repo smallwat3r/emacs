@@ -90,6 +90,20 @@ OLD-FACE and NEW-FACE the face plists."
 ;; Combined/merge diffs are skipped.
 (add-hook 'magit-refresh-buffer-hook #'sw-magit-diff--add-line-numbers)
 
+(defconst sw-magit-ssh-command
+  (concat "sw_ssh() { eval \"$(git config --get core.sshCommand || echo ssh"
+          " -o ConnectTimeout=10"
+          " -o ServerAliveInterval=20"
+          " -o ServerAliveCountMax=3"
+          " -o TCPKeepAlive=yes"
+          " -o GSSAPIAuthentication=no"
+          " -o ControlMaster=no"
+          ") \\\"\\$@\\\"\"; }; sw_ssh")
+  "The GIT_SSH_COMMAND of Magit, shell code git adds its arguments to.
+Its ssh gives up on a host that does not answer.  That variable goes
+before core.sshCommand, which can have the key of an identity, so the
+command of the git config is looked up here, and run as it is.")
+
 (use-package magit
   :commands (magit-status magit-dispatch magit-file-dispatch)
   :custom
@@ -111,14 +125,7 @@ OLD-FACE and NEW-FACE the face plists."
 
   :config
   (add-to-list 'magit-git-environment
-               (concat "GIT_SSH_COMMAND="
-                       "ssh -4"
-                       " -o ConnectTimeout=10"
-                       " -o ServerAliveInterval=20"
-                       " -o ServerAliveCountMax=3"
-                       " -o TCPKeepAlive=yes"
-                       " -o GSSAPIAuthentication=no"
-                       " -o ControlMaster=no"))
+               (concat "GIT_SSH_COMMAND=" sw-magit-ssh-command))
 
   ;; Commit buffer settings
   (add-hook 'git-commit-mode-hook
