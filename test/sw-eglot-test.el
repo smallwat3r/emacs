@@ -14,8 +14,15 @@
 
 (defvar use-package-always-defer)
 (defvar use-package-ensure-function)
+(defvar eglot-stay-out-of)
+(defvar flymake-diagnostic-functions)
 (defvar sw-eglot-servers)
 (defvar sw-eglot--servers-warned)
+(declare-function flymake-diagnostics "flymake" (&optional beg end))
+(declare-function flymake-make-diagnostic "flymake"
+                  (locus beg end type text &optional data overlay-properties))
+(declare-function flymake-mode "flymake" (&optional arg))
+(declare-function flymake-start "flymake" (&optional deferred force))
 (declare-function sw-eglot-warn-missing-server "sw-eglot" ())
 
 (let ((use-package-always-defer t)
@@ -52,6 +59,34 @@
   ;; The mode has none, or eglot does not start
   (should-not (sw-eglot-test--warnings 'text-mode))
   (should-not (sw-eglot-test--warnings 'sw-test-mode "/ssh:host:/")))
+
+;;; Diagnostics
+
+(defun sw-eglot-test--report (report &rest _)
+  "Report an error to Flymake with REPORT, on code the server says is unused."
+  (funcall report
+           (list (flymake-make-diagnostic
+                  (current-buffer) (point-min) (point-max)
+                  'eglot-error "unused" nil
+                  '((face . eglot-diagnostic-tag-unnecessary-face))))))
+
+(ert-deftest sw-eglot-test-diagnostics-are-there-but-not-shown ()
+  (require 'eglot)
+  (should-not (memq 'flymake eglot-stay-out-of))
+  (with-temp-buffer
+    (insert "text")
+    (setq-local flymake-diagnostic-functions '(sw-eglot-test--report))
+    (flymake-mode)
+    (run-hooks 'eglot-managed-mode-hook)
+    (flymake-start)
+    ;; Those Eglot sends with a request for code actions
+    (should (length= (flymake-diagnostics) 1))
+    (let ((overlays (overlays-in (point-min) (point-max))))
+      (should overlays)
+      (dolist (overlay overlays)
+        (should-not (overlay-get overlay 'face))
+        (should-not (overlay-get overlay 'before-string))))
+    (should-not (memq 'flymake-eldoc-function eldoc-documentation-functions))))
 
 (provide 'sw-eglot-test)
 ;;; sw-eglot-test.el ends here

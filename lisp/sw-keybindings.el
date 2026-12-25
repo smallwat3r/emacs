@@ -241,6 +241,7 @@ DEF is a command or nil (prefix-only label)."
     ("c i" eglot-find-implementation "Find impl")
     ("c t" eglot-find-typeDefinition "Find type def")
     ("c k" eldoc "Show docs")
+    ("c x" consult-flymake "Diagnostics")
     ("c h" highlight-symbol-at-point "Highlight symbol")
     ("c H" sw-unhighlight-all "Clear highlights")
 

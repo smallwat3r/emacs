@@ -21,13 +21,37 @@
 As in `eglot-server-programs', which they go to.  Eglot starts in every
 MODE, and says when PROGRAM is missing.")
 
+;;; Diagnostics
+
+;; Eglot takes from Flymake the diagnostics it sends along when it asks for
+;; code actions, and servers have no quick fix to offer without them.  So
+;; Flymake runs, but shows nothing unasked, to keep the UI minimal:
+;; `consult-flymake' lists what it found.
+
+(use-package flymake
+  :ensure nil
+  :custom
+  ;; Without fringes it would widen the margin, to draw there
+  (flymake-indicator-type nil))
+
+(defun sw-eglot--hide-diagnostics ()
+  "Have the diagnostics of Eglot leave the text they are about as it looks.
+Without a face, and without the marker that goes before it."
+  (dolist (type '(eglot-note eglot-warning eglot-error))
+    (put type 'flymake-overlay-control
+         (append '((face . nil) (before-string . nil))
+                 (get type 'flymake-overlay-control)))))
+
+(defun sw-eglot--no-diagnostics-in-echo-area ()
+  "Keep the diagnostic at point out of the echo area.
+For `eglot-managed-mode-hook'.  It would take the place of what the
+server says of the symbol at point."
+  (remove-hook 'eldoc-documentation-functions #'flymake-eldoc-function t))
+
 (use-package eglot
   :ensure nil
   :commands (eglot-code-actions eglot-rename
              eglot-find-implementation)
-  :init
-  ;; Disable inline diagnostics to keep the UI minimal
-  (setq eglot-stay-out-of '(flymake))
   :custom
   ;; Performance
   (eglot-autoshutdown t)
@@ -42,6 +66,9 @@ MODE, and says when PROGRAM is missing.")
   :config
   (dolist (server sw-eglot-servers)
     (add-to-list 'eglot-server-programs server))
+
+  (sw-eglot--hide-diagnostics)
+  (add-hook 'eglot-managed-mode-hook #'sw-eglot--no-diagnostics-in-echo-area)
 
   ;; Never start an LSP server over Tramp. Treat remote boxes as if no
   ;; servers are installed, avoiding slow connections and "Server died"
