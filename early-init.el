@@ -13,6 +13,10 @@
 
 (defconst sw-is-linux (eq system-type 'gnu/linux))
 (defconst sw-is-mac (eq system-type 'darwin))
+(defconst sw-is-proot
+  (string-search "PRoot" (or operating-system-release ""))
+  "Non-nil in a PRoot container, as those of Termux on Android.
+Each system call goes through PRoot there: files and processes are slow.")
 
 ;;; Custom initialization hooks
 ;; These hooks allow deferring initialization until truly needed.

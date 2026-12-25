@@ -13,6 +13,10 @@
 ;; Add lisp/ to load path
 (add-to-list 'load-path (expand-file-name "lisp" user-emacs-directory))
 
+;; Before the packages, it makes loading them faster
+(when sw-is-proot
+  (require 'sw-proot))
+
 ;; Bootstrap elpaca and use-package
 (require 'sw-elpaca)
 
