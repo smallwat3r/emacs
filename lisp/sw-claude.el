@@ -36,7 +36,6 @@
 (defvar eat-kill-buffer-on-exit)
 (declare-function eat-make "eat"
                   (name program &optional startfile &rest switches))
-(declare-function eat-term-send-string-as-yank "eat" (terminal args))
 
 ;;; Ending a session
 
@@ -342,8 +341,7 @@ the window of the session, else it is shown."
           (display-buffer buffer)
           (user-error "%s is starting, send again once it is up"
                       (buffer-name)))
-        (sw-eat--follow-cursor)
-        (eat-term-send-string-as-yank eat-terminal (list text))
+        (sw-eat--paste text)
         ;; The paste is taken before Enter comes
         (sit-for 0.1)
         (sw-eat--send "\r")

@@ -27,6 +27,7 @@
                   (&optional force-selected))
 (declare-function eat--adjust-process-window-size "eat" (process windows))
 (declare-function eat-term-send-string "eat" (terminal string))
+(declare-function eat-term-send-string-as-yank "eat" (terminal args))
 (declare-function eat-term-parameter "eat" (terminal parameter))
 (declare-function eat-term-end "eat" (terminal))
 (declare-function eat-semi-char-mode "eat" ())
@@ -55,10 +56,20 @@ sent with `eat-term-send-string', makes it stop following."
     (sw-eat--follow-cursor)
     (eat-term-send-string eat-terminal string)))
 
+(defun sw-eat--paste (text)
+  "Send TEXT to the terminal as a paste, following the cursor.
+What runs there, a shell or Claude Code, then takes the line breaks of
+TEXT as text, and not each as Enter.  TEXT goes without its escape
+characters, one of its sequences would end the paste ahead of the rest."
+  (when (bound-and-true-p eat-terminal)
+    (sw-eat--follow-cursor)
+    (eat-term-send-string-as-yank eat-terminal
+                                  (list (string-replace "\e" "" text)))))
+
 (defun sw-eat-yank ()
   "Yank the last killed text into eat terminal."
   (interactive)
-  (sw-eat--send (current-kill 0)))
+  (sw-eat--paste (current-kill 0)))
 
 (defun sw-eat-backward-kill-word ()
   "Send backward-kill-word (M-backspace / ESC DEL) to terminal."

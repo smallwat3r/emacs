@@ -17,6 +17,28 @@
 
 (defvar eat-terminal)
 
+;;; Sending to the terminal
+
+(ert-deftest sw-eat-test-yank-is-a-paste ()
+  (let (typed pasted)
+    (cl-letf (((symbol-function 'sw-eat--follow-cursor) #'ignore)
+              ((symbol-function 'eat-term-send-string)
+               (lambda (_terminal string) (push string typed)))
+              ((symbol-function 'eat-term-send-string-as-yank)
+               (lambda (_terminal args) (push (string-join args) pasted))))
+      (let ((kill-ring nil)
+            (interprogram-paste-function nil)
+            (interprogram-cut-function nil))
+        (with-temp-buffer
+          (let ((eat-terminal 'terminal))
+            (kill-new "one\ntwo\n")
+            (sw-eat-yank)
+            ;; What ends a paste, and would have the rest typed
+            (kill-new "one\e[201~\ntwo\n")
+            (sw-eat-yank)))))
+    (should-not typed)
+    (should (equal (nreverse pasted) '("one\ntwo\n" "one[201~\ntwo\n")))))
+
 ;;; zsh history
 
 (defmacro sw-eat-test--with-history (lines &rest body)
