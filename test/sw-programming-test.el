@@ -120,6 +120,19 @@ what it returns with a newline, and fails on what starts indented."
         (should (equal (sw-format-region) "ruff failed: no good"))
         (should (equal (buffer-string) "a=(\nb=2\n"))))))
 
+(ert-deftest sw-programming-test-format-region-of-c ()
+  (sw-test-with-fake-program "clang-format" "sed 's/=/ = /'"
+    (dolist (mode '(c-mode c-ts-mode c++-mode c++-ts-mode))
+      (ert-info ((symbol-name mode))
+        (with-temp-buffer
+          (let ((transient-mark-mode t)
+                (inhibit-message t))
+            (insert "int a=1;\n")
+            (setq major-mode mode)
+            (push-mark (point-min) t t)
+            (sw-format-region)
+            (should (equal (buffer-string) "int a = 1;\n"))))))))
+
 ;;; Modes
 
 (defmacro sw-programming-test--with-grammars (languages &rest body)
