@@ -80,6 +80,12 @@ TTY still configures fonts when a GUI frame is created later."
       window-divider-default-right-width 1)
 (window-divider-mode 1)
 
+;; A terminal has no dividers, it draws a `|' on each line, with gaps between
+;; them.  This one joins up, as the line of the mode line does
+(unless standard-display-table
+  (setq standard-display-table (make-display-table)))
+(set-display-table-slot standard-display-table 'vertical-border ?│)
+
 ;; A terminal tells Emacs its background, and a dark one, as that of Termux,
 ;; turns on the faces made for a dark background: Magit and diffs would have
 ;; them on the light background of the theme.  Without it Emacs goes by the

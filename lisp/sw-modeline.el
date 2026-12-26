@@ -56,10 +56,21 @@ single-line layout below does not mangle or clobber it."
 (run-with-idle-timer 0.1 t #'sw--update-echo-area)
 
 ;; Modeline is only used to distinguish active window via color.
+(defun sw--mode-line-separator ()
+  "Return the text of the mode line of the selected window.
+A graphical frame shows a thin row of its background.  The rows of a
+terminal are all as high as the text, a line is drawn in it instead."
+  (if (display-graphic-p)
+      " "
+    (make-string (window-total-width) ?─)))
+
+(defconst sw--mode-line-format '(:eval (sw--mode-line-separator))
+  "The `mode-line-format' of every window, evaluated for the frame it is in.")
+
 ;; Hide it when there's only one window since there's nothing to distinguish.
 (defun sw--update-mode-line-visibility ()
   "Show mode-line only when frame has multiple windows."
-  (let ((fmt (if (> (count-windows) 1) " " nil)))
+  (let ((fmt (if (> (count-windows) 1) sw--mode-line-format nil)))
     (dolist (win (window-list))
       (with-current-buffer (window-buffer win)
         (unless (eq mode-line-format fmt)
@@ -67,20 +78,22 @@ single-line layout below does not mangle or clobber it."
 
 (add-hook 'window-configuration-change-hook #'sw--update-mode-line-visibility)
 
-(defun sw--set-mode-line-faces (&rest _)
-  "Hardcode the mode-line faces, the same across all themes."
-  (set-face-attribute 'mode-line nil
-                      :background "#e63946" :box nil :height 0.1)
-  ;; No height of its own, this inherits from `mode-line' and relative
-  ;; heights multiply. At 0.01 the font size rounds to 0, which macOS
-  ;; takes as its default of 12, making the line thick.
-  (set-face-attribute 'mode-line-inactive nil
-                      :background "#333333" :box nil :height 'unspecified))
-
-(sw--set-mode-line-faces)
-;; Enabling a theme resets face attributes, reapply after each one
-(add-hook 'enable-theme-functions #'sw--set-mode-line-faces)
-
+;; Hardcode the mode-line faces, the same across all themes: these specs come
+;; after those of a theme.  In a terminal the colour is that of the line drawn,
+;; `vertical-border' inherits it from `mode-line-inactive'.
+(face-spec-set 'mode-line
+               '((((type tty))
+                  :foreground "#e63946" :background unspecified
+                  :inverse-video nil :box nil)
+                 (t :background "#e63946" :box nil :height 0.1)))
+;; No height of its own, this inherits from `mode-line' and relative
+;; heights multiply. At 0.01 the font size rounds to 0, which macOS
+;; takes as its default of 12, making the line thick.
+(face-spec-set 'mode-line-inactive
+               '((((type tty))
+                  :foreground "#333333" :background unspecified
+                  :inverse-video nil :box nil)
+                 (t :background "#333333" :box nil :height unspecified)))
 
 (provide 'sw-modeline)
 ;;; sw-modeline.el ends here
