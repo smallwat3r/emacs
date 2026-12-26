@@ -14,11 +14,19 @@
 
 (sw-test-require 'sw-theme)
 
+(defun sw-theme-test--report-background (red green blue)
+  "Have the terminal report RED, GREEN and BLUE as its background.
+Calls the function of term/xterm.el for it, that Emacs 31 renamed."
+  (funcall (if (fboundp 'xterm--set-background-mode)
+               'xterm--set-background-mode
+             'xterm-maybe-set-dark-background-mode)
+           red green blue))
+
 (ert-deftest sw-theme-test-dark-terminal-keeps-the-faces-of-the-theme ()
   (unwind-protect
       (progn
         ;; The black background Termux reports, nil for no faces to recompute
-        (should-not (xterm-maybe-set-dark-background-mode 0 0 0))
+        (should-not (sw-theme-test--report-background 0 0 0))
         (should-not (terminal-parameter nil 'background-mode)))
     (set-terminal-parameter nil 'background-mode nil)))
 

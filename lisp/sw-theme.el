@@ -89,8 +89,11 @@ TTY still configures fonts when a GUI frame is created later."
 ;; A terminal tells Emacs its background, and a dark one, as that of Termux,
 ;; turns on the faces made for a dark background: Magit and diffs would have
 ;; them on the light background of the theme.  Without it Emacs goes by the
-;; background of the theme, as in a graphical frame.
-(advice-add 'xterm-maybe-set-dark-background-mode :override #'ignore)
+;; background of the theme, as in a graphical frame.  Emacs 31 renamed the
+;; function.
+(static-if (< emacs-major-version 31)
+    (advice-add 'xterm-maybe-set-dark-background-mode :override #'ignore)
+  (advice-add 'xterm--set-background-mode :override #'ignore))
 
 ;; Themes
 (use-package creamy-theme

@@ -41,8 +41,11 @@
     (error (format "%s: %s" function (error-message-string err)))))
 
 (defun sw-packages-check--advised (form)
-  "Return the functions that `advice-add' is called for in FORM."
+  "Return the functions that `advice-add' is called for in FORM.
+Of a `static-if' only the branch for this Emacs counts, the other may
+advise a function that another version has."
   (pcase form
+    (`(static-if . ,_) (sw-packages-check--advised (macroexpand-1 form)))
     (`(advice-add ',function . ,_) (list function))
     ((pred consp)
      (let (advised)
