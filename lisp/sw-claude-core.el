@@ -23,6 +23,13 @@ or at its usual checkout."
   :type 'file
   :group 'tools)
 
+(defcustom sw-claude-airlock-checkout "~/code/claude-airlock"
+  "The claude-airlock checkout to work on.
+The launcher may run from another clone, kept as it was pulled, see
+`sw-claude-airlock-script'."
+  :type 'directory
+  :group 'tools)
+
 (defcustom sw-claude-tmux-program "tmux"
   "The tmux the sessions of `sw-claude-tmux' are reached with."
   :type 'string

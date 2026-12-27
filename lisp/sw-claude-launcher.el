@@ -105,11 +105,13 @@ buffer scroll along."
 
 (defun sw-claude-upgrade-sandbox ()
   "Refresh the pinned versions of the Claude Docker sandbox image.
-Run `sw-claude-rebuild-sandbox' afterwards to build the new image."
+Those of `sw-claude-airlock-checkout', to be committed there.  Run
+`sw-claude-rebuild-sandbox' afterwards to build the new image, once
+they are pulled where the launcher runs from another clone."
   (interactive)
   (compile (shell-quote-argument
             (expand-file-name "docker/update-pins.py"
-                              (sw-claude--sandbox-root)))))
+                              sw-claude-airlock-checkout))))
 
 (defun sw-claude-rebuild-sandbox ()
   "Force rebuild the Claude Docker sandbox image."
