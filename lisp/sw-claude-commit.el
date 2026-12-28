@@ -47,18 +47,21 @@ removed when it exits, PROMPT on its input then the end of it: line
 mode leaves once Claude has done with it.  The session is unlisted
 (the launcher's --unlisted): /resume and --continue pass it over, its
 trace is kept as any session's.  What the session does, its tool
-calls, its network and its replies, is followed in a *claude-NAME*
+calls, its network and its replies, is followed in a *claude-NAME:DIR*
 buffer (holding the last run), shown without being selected, and
-appended on exit to `sw-claude-ephemeral-log-file'.  Notifies when the
-run finishes.  MODEL, when non-nil, is passed to claude --model (an
-alias like \"sonnet\" or a full model ID), otherwise the default model
-is used.  ON-SUCCESS, when non-nil, is called with no arguments after a
-successful run, with `default-directory' set to the run directory.
+appended on exit to `sw-claude-ephemeral-log-file'.  Runs of NAME in
+different directories can go on at the same time, a second one in the
+same directory is refused.  Notifies when the run finishes.  MODEL,
+when non-nil, is passed to claude --model (an alias like \"sonnet\" or
+a full model ID), otherwise the default model is used.  ON-SUCCESS,
+when non-nil, is called with no arguments after a successful run, with
+`default-directory' set to the run directory.
 DIR is that directory, the project of the current buffer when nil."
   (let* ((dir (file-name-as-directory
                (expand-file-name (or dir (sw-claude--project-dir)))))
          (default-directory dir)
-         (bufname (format "*claude-%s*" name))
+         (dirname (sw-claude--dir-name dir))
+         (bufname (format "*claude-%s:%s*" name dirname))
          (buffer (get-buffer-create bufname))
          (input (sw-claude--line-mode-input prompt))
          ;; Unique instance name so the container never collides with an
@@ -112,7 +115,9 @@ DIR is that directory, the project of the current buffer when nil."
                                     t 'silent)))
                   (sw-notify
                    (format "Claude %s" name)
-                   (if ok "Done" (format "Failed, see %s" bufname)))
+                   (if ok
+                       (format "Done in %s" dirname)
+                     (format "Failed, see %s" bufname)))
                   (message "claude-%s %s, output in %s"
                            name (if ok "done" "failed") bufname)
                   (when (and ok on-success)
@@ -156,11 +161,17 @@ loop is free, a synchronous call would deadlock until gpg gives up."
         (require 'pinentry)
         (pinentry-start 'quiet)
         ;; git-sign-unpushed (dotfiles) aborts the rebase when signing
-        ;; fails, so a missed passphrase prompt never leaves HEAD detached
-        (sw-run-async '("git" "sign-unpushed")
-                      (lambda ()
-                        (message "claude-commit done, commits signed"))))
-    (message "claude-commit done, no upstream so commits left unsigned")))
+        ;; fails, so a missed passphrase prompt never leaves HEAD
+        ;; detached.  The -C is for `sw-run-async' to say which
+        ;; repository failed, several can be signing at once
+        (let ((dirname (sw-claude--dir-name default-directory)))
+          (sw-run-async (list "git" "-C" (expand-file-name default-directory)
+                              "sign-unpushed")
+                        (lambda ()
+                          (message "claude-commit done in %s, commits signed"
+                                   dirname)))))
+    (message "claude-commit done in %s, no upstream so commits left unsigned"
+             (sw-claude--dir-name default-directory))))
 
 (defun sw-claude--git (&rest args)
   "Run git with ARGS in `default-directory'.
@@ -242,11 +253,15 @@ a warning says what was found either way."
     (cond
      ((not identity)
       (display-warning
-       'sw-claude "No git identity on the host, commit identities unchecked"))
+       'sw-claude
+       (format "No git identity on the host, commit identities unchecked in %s"
+               (sw-claude--dir-name default-directory))))
      (wrong
       (let* ((count (sw-claude--git "rev-list" "--count" range))
-             (said (format "%s commit(s) of claude-commit carry %s instead of %s"
-                           count (string-join wrong ", ") identity))
+             (said (format "%s commit(s) of claude-commit in %s carry %s \
+instead of %s"
+                           count (sw-claude--dir-name default-directory)
+                           (string-join wrong ", ") identity))
              (refused (sw-claude--identity-rewrite-refused before range))
              (failed (unless refused
                        (sw-claude--reset-commit-identity before))))
@@ -266,7 +281,8 @@ credits itself.  Once done, the new commits are given the host's git
 identity when the sandbox committed with another one, see
 `sw-claude--fix-commit-identity', and are re-signed on the host.
 It runs in the git repository of this buffer, the innermost one: that
-of a submodule rather than the project around it."
+of a submodule rather than the project around it.  Several
+repositories can be committed at the same time, each only once."
   (interactive)
   (let ((default-directory
          (or (locate-dominating-file default-directory ".git")

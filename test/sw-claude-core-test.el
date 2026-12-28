@@ -31,8 +31,8 @@
     (rename-buffer "*claude:~/code/x/*" t)
     (should (equal (sw-claude--instance-name (current-buffer)) "default")))
   ;; The buffers of the launcher's output and of the sandbox shell
-  (dolist (name '("*claude-commit*" "*claude-trace*" "*claude-airlock*"
-                  "*claude-shell:~/code/x*"))
+  (dolist (name '("*claude-commit:~/code/x/*" "*claude-trace*"
+                  "*claude-airlock*" "*claude-shell:~/code/x*"))
     (should-not (sw-claude--buffer-p name))))
 
 ;;; The project directory

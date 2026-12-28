@@ -2,8 +2,9 @@
 
 ;;; Commentary:
 ;; Run with `make test'.  The identity fix runs against throwaway
-;; repositories, see `sw-test-with-git-repo'.  No ephemeral run is
-;; started, nothing is signed.
+;; repositories, see `sw-test-with-git-repo'.  The ephemeral runs are
+;; those of a fake launcher, no session is started and nothing is
+;; signed.
 
 ;;; Code:
 
@@ -66,6 +67,80 @@ That is one warning, at the level that says the commits were rewritten."
   ;; Line mode would run these as commands
   (should-error (sw-claude--line-mode-input "!rm -rf ."))
   (should-error (sw-claude--line-mode-input "  \n!ls")))
+
+;;; Ephemeral runs
+
+(defun sw-claude-commit-test--ephemeral-buffer (dir)
+  "Return the buffer of the ephemeral run \"test\" in DIR, nil for none."
+  (get-buffer (format "*claude-test:%s*" (sw-claude--dir-name dir))))
+
+(defun sw-claude-commit-test--wait (process)
+  "Wait for PROCESS to exit and its sentinel to have run."
+  (with-timeout (5 (error "%s is still running" process))
+    (while (process-live-p process)
+      (accept-process-output process 0.05)))
+  ;; The sentinel runs once more is read, after the status changed
+  (accept-process-output nil 0.05))
+
+(ert-deftest sw-claude-commit-test-ephemeral-runs-of-several-directories ()
+  (sw-test-with-temp-dir
+    (let* ((one (file-name-as-directory (expand-file-name "one")))
+           (two (file-name-as-directory (expand-file-name "two")))
+           (link (expand-file-name "link"))
+           (sw-claude-ephemeral-log-file (expand-file-name "log/runs.log"))
+           done)
+      (make-directory one)
+      (make-directory two)
+      (make-symbolic-link one link)
+      (cl-letf (((symbol-function 'sw-notify) #'ignore)
+                ((symbol-function 'display-buffer) #'ignore))
+        ;; Runs until its directory has a file named "end"
+        (sw-test-with-fake-program "launcher"
+            "read -r prompt; echo \"ran $prompt\"
+while [ ! -e end ]; do sleep 0.05; done"
+          (let* ((sw-claude-airlock-script "launcher")
+                 (start (lambda (dir prompt)
+                          (sw-claude-ephemeral
+                           "test" prompt nil
+                           (lambda () (push default-directory done))
+                           dir)
+                          (get-buffer-process
+                           (sw-claude-commit-test--ephemeral-buffer dir))))
+                 (first (funcall start one "first"))
+                 (second (funcall start two "second")))
+            (unwind-protect
+                (progn
+                  (should (process-live-p first))
+                  (should (process-live-p second))
+                  (should-not (eq (process-buffer first)
+                                  (process-buffer second)))
+                  ;; Not twice in a directory, whatever path leads to it
+                  (should-error (funcall start one "again") :type 'user-error)
+                  (should-error (funcall start link "again") :type 'user-error)
+                  ;; Each ends on its own, in its own directory
+                  (write-region "" nil (expand-file-name "end" two) nil 'silent)
+                  (sw-claude-commit-test--wait second)
+                  (should (equal done (list two)))
+                  (should (process-live-p first))
+                  (write-region "" nil (expand-file-name "end" one) nil 'silent)
+                  (sw-claude-commit-test--wait first)
+                  (should (equal done (list one two)))
+                  (dolist (run `((,first . "first") (,second . "second")))
+                    (with-current-buffer (process-buffer (car run))
+                      (should (equal (seq-filter
+                                      (lambda (line)
+                                        (string-prefix-p "ran " line))
+                                      (split-string (buffer-string) "\n"))
+                                     (list (concat "ran " (cdr run)))))))
+                  ;; Once done, the directory is free for another run
+                  (sw-claude-commit-test--wait (funcall start link "again")))
+              (dolist (dir (list one two))
+                (when-let* ((buffer (sw-claude-commit-test--ephemeral-buffer
+                                     dir)))
+                  (when-let* ((process (get-buffer-process buffer)))
+                    (set-process-sentinel process #'ignore)
+                    (delete-process process))
+                  (kill-buffer buffer))))))))))
 
 ;;; The host's identity
 
@@ -200,9 +275,11 @@ regexp of the warning that says why."
             (warnings (sw-claude-commit-test--warnings
                         (sw-claude--fix-commit-identity before))))
         (should (equal (sw-test-git "rev-parse" "HEAD") head))
-        (should (equal warnings
-                       '(("No git identity on the host, commit identities unchecked"
-                          :warning))))))))
+        (should (= (length warnings) 1))
+        (should (string-match-p
+                 "\\`No git identity on the host, .* unchecked in "
+                 (car (car warnings))))
+        (should (eq (cadr (car warnings)) :warning))))))
 
 ;;; The command
 

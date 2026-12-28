@@ -107,11 +107,14 @@ which indents what it shows, has nothing."
   "\\`\\*claude:\\([^:]+\\)\\(?::\\([^*]+\\)\\)?\\*\\'"
   "What the name of a session buffer is, its directory and its instance.")
 
+(defun sw-claude--dir-name (dir)
+  "Return how DIR is written in the name of a buffer.
+The same for every path that leads to it, through a link or not."
+  (file-name-as-directory (abbreviate-file-name (file-truename dir))))
+
 (defun sw-claude--buffer-name (dir instance)
   "Return the name of the buffer of INSTANCE, a session in DIR."
-  (format "*claude:%s:%s*"
-          (file-name-as-directory (abbreviate-file-name (file-truename dir)))
-          instance))
+  (format "*claude:%s:%s*" (sw-claude--dir-name dir) instance))
 
 (defun sw-claude--buffer-p (buffer)
   "Non-nil when BUFFER, a buffer or its name, is that of a Claude session."
