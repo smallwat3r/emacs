@@ -2,8 +2,8 @@
 
 ;;; Commentary:
 ;; The SSH config files and their hosts, TRAMP remote editing, terminal
-;; windows outside Emacs, and the clipboard and mouse of the one Emacs
-;; runs in.
+;; windows outside Emacs, and the clipboard, cursor and mouse of the one
+;; Emacs runs in.
 ;; The terminal inside Emacs, eat, is in sw-eat.el.
 
 ;;; Code:
@@ -19,6 +19,12 @@
 
 ;; Termux takes 8192 characters, "52;c;" included, and prints the rest
 (setq xterm-max-cut-length 8187)
+
+;;; Cursor
+
+;; The colour of the theme, as in a graphical frame.  That of the terminal can
+;; be made for a dark background, and hard to see on a light one
+(setq xterm-update-cursor 'color)
 
 ;;; Mouse
 
