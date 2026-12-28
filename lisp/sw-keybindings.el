@@ -544,8 +544,10 @@ DEF is a command or nil (prefix-only label)."
     (kbd "dd")  #'sw-eat-interrupt
     (kbd "p")   #'sw-eat-yank)
 
+  ;; Most terminals cannot send C-, but all can send M-,
   (evil-define-key* '(normal insert) eat-mode-map
-    (kbd "C-,") #'sw-eat-zsh-history-pick)
+    (kbd "C-,") #'sw-eat-zsh-history-pick
+    (kbd "M-,") #'sw-eat-zsh-history-pick)
 
   ;; Semi-char mode bindings
   (define-key eat-semi-char-mode-map
@@ -554,8 +556,8 @@ DEF is a command or nil (prefix-only label)."
     (kbd "C-<backspace>") #'sw-eat-backward-kill-word)
   (define-key eat-semi-char-mode-map
     (kbd "C-y") #'sw-eat-yank)
-  (define-key eat-semi-char-mode-map
-    (kbd "C-,") #'sw-eat-zsh-history-pick)
+  (dolist (key '("C-," "M-,"))
+    (define-key eat-semi-char-mode-map (kbd key) #'sw-eat-zsh-history-pick))
 
   ;; Full key passthrough for SSH, screen and remote vim.
   ;; eat binds C-M-m (M-RET) to plain eat-semi-char-mode in char mode,
