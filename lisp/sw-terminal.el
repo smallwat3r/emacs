@@ -9,6 +9,16 @@
 
 (require 'sw-lib)
 
+;;; Clipboard
+
+;; In tmux Emacs does not ask the terminal what it supports.  With this what
+;; is copied goes through it, to the clipboard of the device in front of the
+;; user, as that of a tablet over SSH.  tmux needs `set-clipboard on'
+(setq xterm-tmux-extra-capabilities '(modifyOtherKeys setSelection))
+
+;; Termux takes 8192 characters, "52;c;" included, and prints the rest
+(setq xterm-max-cut-length 8187)
+
 ;;; SSH config files
 
 (defconst sw-ssh-config-files

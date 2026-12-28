@@ -56,11 +56,6 @@ The listing can be out of date, the file it leads to is checked."
 ;; The others are looked for in the parents of each file opened
 (setq vc-handled-backends '(Git))
 
-;;; Clipboard
-
-;; In tmux too, what is copied goes to Android through the terminal
-(setq xterm-tmux-extra-capabilities '(modifyOtherKeys setSelection))
-
 ;;; Preload in a daemon
 
 (defun sw-proot-preload ()
