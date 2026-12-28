@@ -1,9 +1,10 @@
 ;;; sw-terminal.el --- SSH, TRAMP and external terminals -*- lexical-binding: t -*-
 
 ;;; Commentary:
-;; The SSH config files and their hosts, TRAMP remote editing, and
-;; terminal windows outside Emacs.  The terminal inside Emacs, eat, is
-;; in sw-eat.el.
+;; The SSH config files and their hosts, TRAMP remote editing, terminal
+;; windows outside Emacs, and the clipboard and mouse of the one Emacs
+;; runs in.
+;; The terminal inside Emacs, eat, is in sw-eat.el.
 
 ;;; Code:
 
@@ -18,6 +19,18 @@
 
 ;; Termux takes 8192 characters, "52;c;" included, and prints the rest
 (setq xterm-max-cut-length 8187)
+
+;;; Mouse
+
+(defun sw-terminal-tmux-mouse ()
+  "Turn on the mouse when the terminal of the selected frame is tmux.
+Emacs only does it by itself in the terminals it knows.  On a tablet
+swiping then scrolls.  Outside tmux it stays off: in Termux a tap would
+no longer open the keyboard, which `mouse on' in tmux does already."
+  (when (string-prefix-p "tmux" (or (tty-type) ""))
+    (xterm-mouse-mode 1)))
+
+(add-hook 'tty-setup-hook #'sw-terminal-tmux-mouse)
 
 ;;; SSH config files
 

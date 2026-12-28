@@ -28,5 +28,19 @@
       (should (equal (sort (sw-ssh-config-hosts) #'string<)
                      '("alpha" "beta" "delta_1" "lower.case"))))))
 
+(ert-deftest sw-terminal-test-tmux-mouse ()
+  (let (type calls)
+    (cl-letf (((symbol-function 'tty-type) (lambda (&rest _) type))
+              ((symbol-function 'xterm-mouse-mode)
+               (lambda (arg) (push arg calls))))
+      ;; A graphical frame has no type
+      (dolist (other '(nil "xterm-256color" "foot"))
+        (setq type other)
+        (sw-terminal-tmux-mouse))
+      (should-not calls)
+      (setq type "tmux-256color")
+      (sw-terminal-tmux-mouse)
+      (should (equal calls '(1))))))
+
 (provide 'sw-terminal-test)
 ;;; sw-terminal-test.el ends here
