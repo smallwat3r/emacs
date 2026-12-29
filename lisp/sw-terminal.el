@@ -26,6 +26,47 @@
 ;; be made for a dark background, and hard to see on a light one
 (setq xterm-update-cursor 'color)
 
+;; Emacs can do the shape as well, but makes it blink, and as of 31.1 keeps one
+;; more copy of its escape codes on each command
+(defun sw-terminal--cursor-shape ()
+  "Return the escape code number of the shape of the cursor.
+That of a cursor that does not blink: a bar, an underline or a block."
+  (let ((type (if (eq cursor-type t)
+                  (frame-parameter nil 'cursor-type)
+                cursor-type)))
+    (pcase (or (car-safe type) type)
+      ('bar 6)
+      ('hbar 4)
+      (_ 2))))
+
+(defun sw-terminal-update-cursor-shape ()
+  "Give the cursor of the terminal the shape it has in a graphical frame.
+Such as the bar of the insert state.  In tmux the title of the pane
+changes with it: tmux then updates its own title at once, which is how
+the cursor gets through mosh, see tmux.conf in the dotfiles."
+  (unless (display-graphic-p)
+    (let ((shape (sw-terminal--cursor-shape)))
+      (unless (eql shape (terminal-parameter nil 'sw-cursor-shape))
+        (set-terminal-parameter nil 'sw-cursor-shape shape)
+        (send-string-to-terminal (format "\e[%d q" shape))
+        (when (string-prefix-p "tmux" (or (tty-type) ""))
+          (send-string-to-terminal (format "\e]2;Emacs %d\a" shape)))))))
+
+(defun sw-terminal-setup-cursor-shape ()
+  "Keep the shape of the cursor of the selected terminal up to date.
+The terminal gets its own back when Emacs exits or is suspended.  The
+title goes last, for tmux to pass on a cursor that is already reset."
+  (set-terminal-parameter
+   nil 'tty-mode-reset-strings
+   (append (terminal-parameter nil 'tty-mode-reset-strings)
+           '("\e[0 q")
+           (when (string-prefix-p "tmux" (or (tty-type) ""))
+             '("\e]2;\a"))))
+  (add-hook 'post-command-hook #'sw-terminal-update-cursor-shape)
+  (sw-terminal-update-cursor-shape))
+
+(add-hook 'tty-setup-hook #'sw-terminal-setup-cursor-shape)
+
 ;;; Mouse
 
 (defun sw-terminal-tmux-mouse ()

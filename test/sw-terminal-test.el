@@ -42,5 +42,30 @@
       (sw-terminal-tmux-mouse)
       (should (equal calls '(1))))))
 
+(ert-deftest sw-terminal-test-cursor-shape ()
+  (let ((type "tmux-256color") graphic sent)
+    (cl-letf (((symbol-function 'tty-type) (lambda (&rest _) type))
+              ((symbol-function 'display-graphic-p) (lambda (&rest _) graphic))
+              ((symbol-function 'send-string-to-terminal)
+               (lambda (string &rest _) (push string sent))))
+      (unwind-protect
+          (with-temp-buffer
+            (setq-local cursor-type '(bar . 2))
+            (sw-terminal-update-cursor-shape)
+            (should (equal (nreverse sent) '("\e[6 q" "\e]2;Emacs 6\a")))
+            ;; Nothing goes out for the same shape, nor to a graphical frame
+            (setq sent nil)
+            (sw-terminal-update-cursor-shape)
+            (setq-local cursor-type 'box)
+            (setq graphic t)
+            (sw-terminal-update-cursor-shape)
+            (should-not sent)
+            ;; The title is only for tmux
+            (setq graphic nil
+                  type "foot")
+            (sw-terminal-update-cursor-shape)
+            (should (equal sent '("\e[2 q"))))
+        (set-terminal-parameter nil 'sw-cursor-shape nil)))))
+
 (provide 'sw-terminal-test)
 ;;; sw-terminal-test.el ends here
