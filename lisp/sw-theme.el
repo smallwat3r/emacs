@@ -163,7 +163,7 @@ lists the attributes of the face to set to the colour, such as
 ;; Highlight TODO/FIXME keywords
 (defface sw-todo
   '((default :inherit hl-todo)
-    (((background dark)) :foreground "#ff6756")
+    (((background dark)) :foreground "#ff5340")
     (t :foreground "#cc0000"))
   "Face of the TODO keyword, whose red has to stand out on any background."
   :group 'faces)

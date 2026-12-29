@@ -1,8 +1,8 @@
 ;;; creamy-dark-theme.el --- The creamy theme, at night -*- lexical-binding: t -*-
 
 ;;; Commentary:
-;; The dark side of the creamy theme: its cream paper becomes the ink, on
-;; dark roasted coffee, with the colours of an old tube screen.
+;; The dark side of the creamy theme: its cream paper becomes the ink, on a
+;; warm black, with the vivid colours of an old tube screen.
 ;;
 ;; As in creamy, few things have a colour: keywords, strings, comments and
 ;; docstrings.  Names, types, constants and builtins stay in plain ink.
@@ -13,32 +13,32 @@
 (deftheme creamy-dark "The creamy theme, at night.")
 
 (let (;; Paper, from the darkest to the lightest
-      (paper      "#281f18")
-      (paper-soft "#32271f")
-      (paper-high "#403228")
-      (selection  "#523f30")
-      (current    "#634522")
+      (paper      "#0b0806")
+      (paper-soft "#18120d")
+      (paper-high "#281d15")
+      (selection  "#402e20")
+      (current    "#573a12")
       ;; Ink, the paper of creamy
       (ink        "#f0dfbd")
       (ink-soft   "#c9b794")
       (ink-faded  "#ab977a")
-      (ink-ghost  "#695746")
+      (ink-ghost  "#5f4d3d")
       ;; Colours
-      (orchid     "#d490f2")
-      (turquoise  "#45cdb9")
-      (olive      "#b3a53c")
-      (terracotta "#ec8a64")
-      (amber      "#ffb545")
-      (lime       "#a4cc42")
-      (red        "#ff6756")
-      (sky        "#7fb2ee")
+      (orchid     "#e07dff")
+      (turquoise  "#1fdcc2")
+      (olive      "#c8b52a")
+      (terracotta "#ff8554")
+      (amber      "#ffb000")
+      (lime       "#a9de25")
+      (red        "#ff5340")
+      (sky        "#62abff")
       (violet     "#c488ff")
       ;; Tinted paper: the lines of a diff and their refined parts, symbols
-      (lime-paper "#343a1c")
-      (lime-high  "#465220")
-      (red-paper  "#4a2820")
-      (red-high   "#632b23")
-      (teal-paper "#2f4d47"))
+      (lime-paper "#1b2608")
+      (lime-high  "#374c10")
+      (red-paper  "#36130d")
+      (red-high   "#641f15")
+      (teal-paper "#123f39"))
   (custom-theme-set-faces
    'creamy-dark
    `(default ((t (:background ,paper :foreground ,ink))))
@@ -149,18 +149,18 @@
    `(ansi-color-black ((t (:background ,ink-ghost :foreground ,ink-ghost))))
    `(ansi-color-red ((t (:background ,red :foreground ,red))))
    `(ansi-color-green ((t (:background ,lime :foreground ,lime))))
-   `(ansi-color-yellow ((t (:background "#dfae3d" :foreground "#dfae3d"))))
+   `(ansi-color-yellow ((t (:background "#f2b824" :foreground "#f2b824"))))
    `(ansi-color-blue ((t (:background ,sky :foreground ,sky))))
    `(ansi-color-magenta ((t (:background ,orchid :foreground ,orchid))))
    `(ansi-color-cyan ((t (:background ,turquoise :foreground ,turquoise))))
    `(ansi-color-white ((t (:background ,ink-soft :foreground ,ink-soft))))
    `(ansi-color-bright-black ((t (:background ,ink-faded :foreground ,ink-faded))))
-   `(ansi-color-bright-red ((t (:background "#ff8d7c" :foreground "#ff8d7c"))))
-   `(ansi-color-bright-green ((t (:background "#c0e666" :foreground "#c0e666"))))
-   `(ansi-color-bright-yellow ((t (:background "#ffd166" :foreground "#ffd166"))))
-   `(ansi-color-bright-blue ((t (:background "#a5cbff" :foreground "#a5cbff"))))
-   `(ansi-color-bright-magenta ((t (:background "#e8b5ff" :foreground "#e8b5ff"))))
-   `(ansi-color-bright-cyan ((t (:background "#7ce8d7" :foreground "#7ce8d7"))))
+   `(ansi-color-bright-red ((t (:background "#ff8070" :foreground "#ff8070"))))
+   `(ansi-color-bright-green ((t (:background "#c8f552" :foreground "#c8f552"))))
+   `(ansi-color-bright-yellow ((t (:background "#ffd24a" :foreground "#ffd24a"))))
+   `(ansi-color-bright-blue ((t (:background "#93c5ff" :foreground "#93c5ff"))))
+   `(ansi-color-bright-magenta ((t (:background "#eeaaff" :foreground "#eeaaff"))))
+   `(ansi-color-bright-cyan ((t (:background "#66f2dd" :foreground "#66f2dd"))))
    `(ansi-color-bright-white ((t (:background ,ink :foreground ,ink))))
    ;; Dired
    `(diredfl-dir-heading ((t (:foreground ,amber :weight bold))))
