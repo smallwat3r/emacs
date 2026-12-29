@@ -78,8 +78,9 @@ terminal are all as high as the text, a line is drawn in it instead."
 
 (add-hook 'window-configuration-change-hook #'sw--update-mode-line-visibility)
 
-;; Hardcode the mode-line faces, the same across all themes: these specs come
-;; after those of a theme.  In a terminal the colour is that of the line drawn,
+;; Hardcode the mode-line faces, the same across all themes but for the line of
+;; the inactive windows, which follows the background: these specs come after
+;; those of a theme.  In a terminal the colour is that of the line drawn,
 ;; `vertical-border' inherits it from `mode-line-inactive'.
 (face-spec-set 'mode-line
                '((((type tty))
@@ -90,9 +91,14 @@ terminal are all as high as the text, a line is drawn in it instead."
 ;; heights multiply. At 0.01 the font size rounds to 0, which macOS
 ;; takes as its default of 12, making the line thick.
 (face-spec-set 'mode-line-inactive
-               '((((type tty))
+               '((((type tty) (background dark))
+                  :foreground "#6b5a49" :background unspecified
+                  :inverse-video nil :box nil)
+                 (((type tty))
                   :foreground "#333333" :background unspecified
                   :inverse-video nil :box nil)
+                 (((background dark))
+                  :background "#6b5a49" :box nil :height unspecified)
                  (t :background "#333333" :box nil :height unspecified)))
 
 (provide 'sw-modeline)

@@ -114,9 +114,9 @@
      (?\) "[]})]")))
   :custom-face
   (evil-snipe-first-match-face
-   ((t (:background "yellow" :weight bold))))
+   ((t (:background "yellow" :foreground "black" :weight bold))))
   (evil-snipe-matches-face
-   ((t (:background "yellow" :weight bold))))
+   ((t (:background "yellow" :foreground "black" :weight bold))))
   :config
   (advice-add 'evil-snipe-s :after #'sw--snipe-set-flag)
   (advice-add 'evil-snipe-S :after #'sw--snipe-set-flag)

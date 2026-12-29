@@ -96,6 +96,20 @@ TTY still configures fonts when a GUI frame is created later."
   (advice-add 'xterm--set-background-mode :override #'ignore))
 
 ;; Themes
+
+;; Those of this config, such as creamy-dark
+(setq custom-theme-directory (expand-file-name "themes/" user-emacs-directory))
+
+(defun sw-theme-disable-others (theme)
+  "Disable every theme but THEME, which was just enabled.
+Emacs stacks them: the faces THEME leaves alone would keep the colours
+of the theme before it."
+  ;; Enabling a theme enables that of the user again, which stays
+  (unless (eq theme 'user)
+    (mapc #'disable-theme (remq theme custom-enabled-themes))))
+
+(add-hook 'enable-theme-functions #'sw-theme-disable-others)
+
 (use-package creamy-theme
   :ensure (:wait t)
   :demand t
@@ -114,14 +128,17 @@ In the order of the escape codes: black, red, green, yellow, blue,
 magenta, cyan and white, then their bright variants.")
 
 (defun sw-terminal-palette-faces (name-function attributes)
-  "Give each colour of `sw-terminal-palette' to a face.
-NAME-FUNCTION returns the name of the face of the colour at an index
-of the palette, ATTRIBUTES lists the attributes of the face to set to
-the colour, such as :foreground."
+  "Give each colour of `sw-terminal-palette' to a face, on a light background.
+A dark one keeps the colours of its theme.  NAME-FUNCTION returns the
+name of the face of the colour at an index of the palette, ATTRIBUTES
+lists the attributes of the face to set to the colour, such as
+:foreground."
   (seq-do-indexed
    (lambda (colour index)
-     (apply #'set-face-attribute (intern (funcall name-function index)) nil
-            (mapcan (lambda (attribute) (list attribute colour)) attributes)))
+     (face-spec-set
+      (intern (funcall name-function index))
+      `((((background light))
+         ,@(mapcan (lambda (attribute) (list attribute colour)) attributes)))))
    sw-terminal-palette))
 
 (defun sw-terminal--ansi-color-face (index)
@@ -144,11 +161,18 @@ the colour, such as :foreground."
                              '(:foreground)))
 
 ;; Highlight TODO/FIXME keywords
+(defface sw-todo
+  '((default :inherit hl-todo)
+    (((background dark)) :foreground "#ff6756")
+    (t :foreground "#cc0000"))
+  "Face of the TODO keyword, whose red has to stand out on any background."
+  :group 'faces)
+
 (use-package hl-todo
   :hook (prog-mode . hl-todo-mode)
   :custom
   (hl-todo-keyword-faces
-   '(("TODO"       . "#cc0000")
+   '(("TODO"       . sw-todo)
      ("FIXME"      . "#ff6c6b")
      ("HACK"       . "#b8860b")
      ("NOTE"       . "#4682b4")
