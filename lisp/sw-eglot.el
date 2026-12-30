@@ -105,7 +105,6 @@ its Babel languages with the first org file."
                         (pet-executable-find server)
                       (executable-find server)))))
     (push server sw-eglot--servers-warned)
-    ;; Not `warn', init.el hides its type
     (display-warning 'sw-eglot
                      (format "LSP server %s not found in PATH" server))))
 

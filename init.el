@@ -86,7 +86,7 @@
   (minibuffer-depth-indicate-mode t)
 
   ;; Warnings
-  (warning-suppress-types '((emacs) (comp)))
+  (warning-suppress-types '((comp)))
   (warning-suppress-log-types '((comp)))
 
   :config
