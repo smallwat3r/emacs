@@ -162,5 +162,22 @@ else another buffer of the same workspace."
           (when (buffer-live-p session)
             (kill-buffer session)))))))
 
+;;; Deleting files
+
+(ert-deftest sw-commands-test-deletes-to-the-trash ()
+  (sw-test-with-temp-dir
+    (let ((trash-directory (expand-file-name "trash"))
+          (file (expand-file-name "file.txt")))
+      (make-directory trash-directory)
+      (write-region "kept" nil file nil 'silent)
+      ;; That of the system goes before `trash-directory' where there is one
+      (cl-letf (((symbol-function 'y-or-n-p) #'always)
+                ((symbol-function 'system-move-file-to-trash) nil))
+        (with-current-buffer (find-file-noselect file)
+          (sw-delete-this-file)))
+      (should-not (get-file-buffer file))
+      (should-not (file-exists-p file))
+      (should (directory-files-recursively trash-directory "\\`file\\.txt")))))
+
 (provide 'sw-commands-test)
 ;;; sw-commands-test.el ends here

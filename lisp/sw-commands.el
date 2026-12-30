@@ -38,13 +38,14 @@
       (message "Killed buffer: %s" name))))
 
 (defun sw-delete-this-file ()
-  "Delete the current file and kill the buffer."
+  "Move the current file to the trash and kill the buffer."
   (interactive)
   (let ((file (buffer-file-name)))
     (if (not file)
         (user-error "Buffer is not visiting a file")
       (when (y-or-n-p (format "Delete %s? " file))
-        (delete-file file)
+        (let ((delete-by-moving-to-trash t))
+          (delete-file file t))
         (kill-buffer)
         (message "Deleted %s" file)))))
 
