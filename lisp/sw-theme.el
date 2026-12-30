@@ -97,9 +97,6 @@ TTY still configures fonts when a GUI frame is created later."
 
 ;; Themes
 
-;; Those of this config, such as creamy-dark
-(setq custom-theme-directory (expand-file-name "themes/" sw-config-directory))
-
 (defun sw-theme-disable-others (theme)
   "Disable every theme but THEME, which was just enabled.
 Emacs stacks them: the faces THEME leaves alone would keep the colours
@@ -110,6 +107,7 @@ of the theme before it."
 
 (add-hook 'enable-theme-functions #'sw-theme-disable-others)
 
+;; Has creamy-dark too
 (use-package creamy-theme
   :ensure (:wait t)
   :demand t

@@ -11,9 +11,6 @@
 
 ;; Defined in early-init.el
 (defvar sw-font-family "Monospace")
-(defvar sw-config-directory
-  (expand-file-name "../" (file-name-directory (or load-file-name
-                                                   buffer-file-name))))
 
 (sw-test-require 'sw-theme)
 
@@ -36,35 +33,36 @@ Calls the function of term/xterm.el for it, that Emacs 31 renamed."
         (should-not (terminal-parameter nil 'background-mode)))
     (set-terminal-parameter nil 'background-mode nil)))
 
-(defconst sw-theme-test--themes
-  (expand-file-name "../themes/"
-                    (file-name-directory (or load-file-name buffer-file-name)))
-  "The directory of the themes of the config.")
-
 (ert-deftest sw-theme-test-one-theme-at-a-time ()
-  (let ((custom-theme-directory sw-theme-test--themes))
-    (unwind-protect
-        (progn
-          (load-theme 'wombat t)
-          (load-theme 'creamy-dark t)
-          (should (equal custom-enabled-themes '(creamy-dark)))
-          (should (eq (frame-parameter nil 'background-mode) 'dark))
-          (load-theme 'wombat t)
-          (should (equal custom-enabled-themes '(wombat))))
-      (mapc #'disable-theme custom-enabled-themes))))
+  (unwind-protect
+      (progn
+        (load-theme 'wombat t)
+        (load-theme 'tango-dark t)
+        (should (equal custom-enabled-themes '(tango-dark)))
+        (load-theme 'wombat t)
+        (should (equal custom-enabled-themes '(wombat))))
+    (mapc #'disable-theme custom-enabled-themes)))
+
+;; Those of creamy are in a package, which the tests do without
+(deftheme sw-theme-test-italics "Italics, where the creamy themes have them.")
+(custom-theme-set-faces
+ 'sw-theme-test-italics
+ '(font-lock-doc-face ((t (:foreground "red" :slant italic))))
+ '(font-lock-comment-face ((t (:foreground "red" :slant italic))))
+ '(completions-annotations ((t (:foreground "red" :slant italic)))))
+(provide-theme 'sw-theme-test-italics)
 
 (ert-deftest sw-theme-test-no-italics-in-a-terminal ()
-  (let ((custom-theme-directory sw-theme-test--themes))
-    (unwind-protect
-        (progn
-          (load-theme 'creamy-dark t)
-          (dolist (face '(font-lock-doc-face
-                          font-lock-comment-face
-                          completions-annotations))
-            (should (eq (face-attribute face :slant nil t) 'normal))
-            ;; The rest of the theme stays
-            (should (face-foreground face))))
-      (mapc #'disable-theme custom-enabled-themes))))
+  (unwind-protect
+      (progn
+        (enable-theme 'sw-theme-test-italics)
+        (dolist (face '(font-lock-doc-face
+                        font-lock-comment-face
+                        completions-annotations))
+          (should (eq (face-attribute face :slant nil t) 'normal))
+          ;; The rest of the theme stays
+          (should (equal (face-foreground face) "red"))))
+    (mapc #'disable-theme custom-enabled-themes)))
 
 (ert-deftest sw-theme-test-terminal-palette-is-for-a-light-background ()
   (let ((mode (frame-parameter nil 'background-mode))

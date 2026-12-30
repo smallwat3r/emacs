@@ -84,7 +84,7 @@
                                     "LICENSE" "README*" "*-pkg.el"))
                          :source "elpaca-menu-lock-file" :id creamy-theme :wait t :type git
                          :protocol https :inherit t :depth treeless :ref
-                         "d16902a91c28d616d01bb7bcfd7c6248415f5860"))
+                         "7eadcfec4573070deab4de9fdcf54042bb6bc0c9"))
  (dash :source "elpaca-menu-lock-file" :recipe
        (:package "dash" :fetcher github :repo "magnars/dash.el" :files ("dash.el" "dash.texi")
                  :source "elpaca-menu-lock-file" :id dash :type git :protocol https :inherit t
