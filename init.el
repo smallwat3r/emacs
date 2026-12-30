@@ -163,20 +163,21 @@ of `visual-wrap-prefix-mode' would replace."
   ;; shell spawn when it is found. Extend the probe if another tool
   ;; goes missing.
   :when (or sw-is-mac (not (executable-find "rg")))
-  :hook (sw-first-file . exec-path-from-shell-initialize)
+  ;; Before the modules are loaded: some look for their programs then, and
+  ;; the dashboard can start those of others without a file being opened
+  :demand t
   :custom
   ;; Login shell only, skip the interactive rc files: roughly halves
-  ;; the shell spawn that delays the first file open
+  ;; the shell spawn that delays the startup
   (exec-path-from-shell-arguments '("-l"))
-  :init
-  ;; exec-path-from-shell refuses to run from a remote (Tramp) buffer.
-  ;; If the first file visited is remote, the unguarded call signals an
-  ;; error that aborts find-file-hook. Always import from a local dir.
-  (defun sw--exec-path-from-shell-local (fn &rest args)
-    (let ((default-directory temporary-file-directory))
-      (apply fn args)))
-  (advice-add 'exec-path-from-shell-initialize :around
-              #'sw--exec-path-from-shell-local))
+  :config
+  ;; Without it the rest of the config still loads
+  (condition-case err
+      (exec-path-from-shell-initialize)
+    (error
+     (display-warning 'sw-path
+                      (format "The PATH of the shell was not read: %s"
+                              (error-message-string err))))))
 
 ;;; Early dependencies
 
