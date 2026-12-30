@@ -128,6 +128,9 @@
 ;; Yasnippet
 (use-package yasnippet
   :hook ((prog-mode text-mode) . yas-minor-mode)
+  :custom
+  ;; `yasnippet-snippets' adds its own
+  (yas-snippet-dirs (list (expand-file-name "snippets" sw-config-directory)))
   :commands (yas-insert-snippet yas-expand))
 
 (use-package yasnippet-snippets

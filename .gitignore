@@ -1,12 +1,13 @@
+# Emacs keeps none of its own files here any more, see early-init.el, and loads
+# none of those below.  Compiled files are not ignored, it would load these
+# before their sources: git status has to show them
+
 # Installed packages
 elpa/
 elpaca/
 
 # Native compilation cache
 eln-cache/
-
-# Byte-compiled files
-*.elc
 
 # Auto-generated files
 .local

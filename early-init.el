@@ -18,6 +18,29 @@
   "Non-nil in a PRoot container, as those of Termux on Android.
 Each system call goes through PRoot there: files and processes are slow.")
 
+;;; Directories
+
+(defconst sw-config-directory
+  (file-name-directory (or load-file-name buffer-file-name))
+  "The directory of this config, for the files that git tracks.")
+
+;; What Emacs and its packages write goes out of the config: the packages, the
+;; native code, the grammars and custom.el all run at startup, and git would not
+;; show a change to them.  A sandboxed session that works on the config could
+;; leave code there, and read the history of Emacs.
+(setq user-emacs-directory
+      (expand-file-name "emacs/" (or (getenv "XDG_DATA_HOME")
+                                     "~/.local/share")))
+(when (featurep 'native-compile)
+  (startup-redirect-eln-cache "eln-cache"))
+;; Emacs set these already, from the directory it had before
+(setq auto-save-list-file-prefix
+      (expand-file-name "auto-save-list/.saves-" user-emacs-directory)
+      abbrev-file-name (expand-file-name "abbrev_defs" user-emacs-directory)
+      package-user-dir (expand-file-name "elpa" user-emacs-directory)
+      package-quickstart-file (expand-file-name "package-quickstart.el"
+                                                user-emacs-directory))
+
 ;;; Custom initialization hooks
 ;; These hooks allow deferring initialization until truly needed.
 ;; Use (add-hook 'sw-first-input-hook #'some-mode) in use-package :hook blocks.

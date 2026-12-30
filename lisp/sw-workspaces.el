@@ -206,7 +206,7 @@ Their buffers are left alone, and main is that of no project."
 (defun sw-workspace-find-emacs-config ()
   "Find file in Emacs config directory, with dedicated workspace."
   (interactive)
-  (sw-workspace-find-in-directory user-emacs-directory ".emacs.d"))
+  (sw-workspace-find-in-directory sw-config-directory ".emacs.d"))
 
 (defvar sw-workspace--moving nil
   "The id of the workspace that is moving to another frame, if one is.")

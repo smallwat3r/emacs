@@ -23,6 +23,9 @@ The first start installs the packages, at the versions pinned in
   `lisp/sw-eglot.el`
 - **Icons:** `M-x nerd-icons-install-fonts`
 
+Emacs keeps the packages, `custom.el`, the grammars and its history out of this
+repository, in `~/.local/share/emacs`.
+
 ## Finding your way
 
 The leader key is `SPC`, or `C-SPC` outside normal state, and which-key shows

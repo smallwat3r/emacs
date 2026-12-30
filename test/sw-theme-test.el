@@ -11,6 +11,9 @@
 
 ;; Defined in early-init.el
 (defvar sw-font-family "Monospace")
+(defvar sw-config-directory
+  (expand-file-name "../" (file-name-directory (or load-file-name
+                                                   buffer-file-name))))
 
 (sw-test-require 'sw-theme)
 

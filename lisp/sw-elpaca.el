@@ -7,7 +7,7 @@
 
 (defvar elpaca-installer-version 0.12)
 (defvar elpaca-directory (expand-file-name "elpaca/" user-emacs-directory))
-(defvar elpaca-lock-file (expand-file-name "elpaca-lock.el" user-emacs-directory))
+(defvar elpaca-lock-file (expand-file-name "elpaca-lock.el" sw-config-directory))
 (defvar elpaca-builds-directory (expand-file-name "builds/" elpaca-directory))
 (defvar elpaca-sources-directory (expand-file-name "sources/" elpaca-directory))
 ;; Full clone (no :depth): elpaca-use-package lives in this same checkout

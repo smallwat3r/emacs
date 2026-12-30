@@ -98,7 +98,7 @@ TTY still configures fonts when a GUI frame is created later."
 ;; Themes
 
 ;; Those of this config, such as creamy-dark
-(setq custom-theme-directory (expand-file-name "themes/" user-emacs-directory))
+(setq custom-theme-directory (expand-file-name "themes/" sw-config-directory))
 
 (defun sw-theme-disable-others (theme)
   "Disable every theme but THEME, which was just enabled.

@@ -11,7 +11,11 @@
 ;;; Bootstrap
 
 ;; Add lisp/ to load path
-(add-to-list 'load-path (expand-file-name "lisp" user-emacs-directory))
+(add-to-list 'load-path (expand-file-name "lisp" sw-config-directory))
+
+;; Out of the config, see early-init.el
+(with-file-modes #o700
+  (make-directory user-emacs-directory t))
 
 ;; Before the packages, it makes loading them faster
 (when sw-is-proot

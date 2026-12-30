@@ -46,5 +46,8 @@ compile: ## Byte-compile each file on its own, fail on unknown sw- symbols
 	$(EMACS) -Q --batch -l $(CURDIR)/test/sw-compile-check.el \
 		-f sw-compile-check-batch
 
+# Where early-init.el has Emacs keep them
+DATA := $(or $(XDG_DATA_HOME),$(HOME)/.local/share)/emacs
+
 clean: ## Remove all installed packages
-	rm -rf elpaca/ elpa/ eln-cache/
+	rm -rf "$(DATA)/elpaca" "$(DATA)/eln-cache"
