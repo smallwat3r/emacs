@@ -375,6 +375,7 @@ DEF is a command or nil (prefix-only label)."
     ("r m" sw-claude-cycle-mode "Cycle mode")
     ("r k" sw-claude-kill "End session")
     ("r g" sw-claude-commit "Build commits")
+    ("r G" sw-claude-commit-finish "Finish reviewed commits")
     ("r l" sw-claude-trace-menu "Trace sessions")
     ("r f" sw-claude-trace-follow "Follow sessions")
     ("r $" sw-claude-shell "Sandbox shell")

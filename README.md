@@ -55,6 +55,7 @@ Claude Code runs in terminal buffers, inside the Docker sandbox of
 | `SPC r t` | Show or hide the session                                       |
 | `SPC r s` | Switch to a session of any project                             |
 | `SPC r k` | End the session, after the checks of the sandbox               |
+| `SPC r g` | Commit the changes, `SPC r G` signs them after a review        |
 | `SPC r S` | Menu: options, worktrees, shell, trace, image, egress filter   |
 
 When tmux is installed, a session outlives its buffer once detached (`D` in the

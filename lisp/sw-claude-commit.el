@@ -54,8 +54,10 @@ different directories can go on at the same time, a second one in the
 same directory is refused.  Notifies when the run finishes.  MODEL,
 when non-nil, is passed to claude --model (an alias like \"sonnet\" or
 a full model ID), otherwise the default model is used.  ON-SUCCESS,
-when non-nil, is called with no arguments after a successful run, with
-`default-directory' set to the run directory.
+when non-nil, is called after a successful run, with `default-directory'
+set to the run directory.  Its argument is what the launcher reported,
+nil for nothing: a run can succeed and leave files that run code on the
+host, git's own among them.
 DIR is that directory, the project of the current buffer when nil."
   (let* ((dir (file-name-as-directory
                (expand-file-name (or dir (sw-claude--project-dir)))))
@@ -100,11 +102,15 @@ DIR is that directory, the project of the current buffer when nil."
             :sentinel
             (lambda (proc _event)
               (when (memq (process-status proc) '(exit signal))
-                (let ((ok (zerop (process-exit-status proc))))
-                  (when (buffer-live-p buffer)
-                    (with-current-buffer buffer
-                      (when-let* ((report (sw-claude--launcher-report)))
-                        (sw-claude--show-report bufname report)))
+                (let* ((ok (zerop (process-exit-status proc)))
+                       (live (buffer-live-p buffer))
+                       (report (if live
+                                   (with-current-buffer buffer
+                                     (sw-claude--launcher-report))
+                                 "Its buffer was killed, with any report")))
+                  (when live
+                    (when report
+                      (sw-claude--show-report bufname report))
                     (sw-claude--output-filter
                      proc (format "=== exit %d\n\n" (process-exit-status proc)))
                     (with-current-buffer buffer
@@ -122,7 +128,7 @@ DIR is that directory, the project of the current buffer when nil."
                            name (if ok "done" "failed") bufname)
                   (when (and ok on-success)
                     (let ((default-directory dir))
-                      (funcall on-success)))))))))
+                      (funcall on-success report)))))))))
       (process-send-string proc input)
       (process-send-eof proc))
     ;; Windows that already show the buffer follow the new run too
@@ -274,25 +280,73 @@ instead of %s"
 mounts of the git config)" said identity)))
          (if (or refused failed) :error :warning)))))))
 
+(defvar sw-claude--commits-to-review nil
+  "The repositories whose new commits wait for a review of the host's files.
+Each as (DIRECTORY . BEFORE), BEFORE the HEAD before the session, nil
+when there was none.")
+
+(defun sw-claude--commit-root ()
+  "Return the innermost git repository of the current buffer.
+Found without git, which runs programs its config names."
+  (file-name-as-directory
+   (file-truename (or (locate-dominating-file default-directory ".git")
+                      (user-error "Not in a git repository")))))
+
+(defun sw-claude--finish-commits (before)
+  "Give the commits made since BEFORE the host's identity and signature."
+  (sw-claude--fix-commit-identity before)
+  (sw-claude--resign-commits))
+
+(defun sw-claude--commits-made (root before report)
+  "Finish the commits made in ROOT since BEFORE, unless there is a REPORT.
+Git runs programs its config and hooks name, and REPORT can be of a
+change to these.  The commits then wait for `sw-claude-commit-finish'."
+  (if (not report)
+      (sw-claude--finish-commits before)
+    (push (cons root before) sw-claude--commits-to-review)
+    (display-warning
+     'sw-claude
+     (format-message "The commits of claude-commit in %s are left unsigned, \
+git was not run there.  Review what the sandbox reported, in \
+*claude-airlock*, then `sw-claude-commit-finish' signs them"
+                     (sw-claude--dir-name root)))))
+
+(defun sw-claude-commit-finish ()
+  "Finish the commits of this repository that waited for a review.
+Those `sw-claude-commit' left as they were, as the sandbox had
+something to report."
+  (interactive)
+  (let* ((default-directory (sw-claude--commit-root))
+         (waiting (or (assoc default-directory sw-claude--commits-to-review)
+                      (user-error "No commits wait for a review here"))))
+    (when (yes-or-no-p "Reviewed what the sandbox reported, run git here? ")
+      (setq sw-claude--commits-to-review
+            (delq waiting sw-claude--commits-to-review))
+      (sw-claude--finish-commits (cdr waiting)))))
+
 (defun sw-claude-commit ()
   "Stage and commit the repo changes with an ephemeral sandboxed Claude.
 Claude groups the changes into logical commits, never pushes and never
 credits itself.  Once done, the new commits are given the host's git
 identity when the sandbox committed with another one, see
-`sw-claude--fix-commit-identity', and are re-signed on the host.
+`sw-claude--fix-commit-identity', and are re-signed on the host.  When
+the sandbox has something to report, that waits for a review, see
+`sw-claude-commit-finish', as does another run: it would only report
+what it changed itself.
 It runs in the git repository of this buffer, the innermost one: that
 of a submodule rather than the project around it.  Several
 repositories can be committed at the same time, each only once."
   (interactive)
-  (let ((default-directory
-         (or (locate-dominating-file default-directory ".git")
-             (user-error "Not in a git repository"))))
+  (let* ((root (sw-claude--commit-root))
+         (default-directory root))
+    (when (assoc root sw-claude--commits-to-review)
+      (user-error "Commits wait for a review here, see \
+`sw-claude-commit-finish'"))
     (let ((before (sw-claude--git "rev-parse" "--verify" "-q" "HEAD")))
       (sw-claude-ephemeral "commit" sw-claude-commit-prompt "sonnet"
-                           (lambda ()
-                             (sw-claude--fix-commit-identity before)
-                             (sw-claude--resign-commits))
-                           default-directory))))
+                           (lambda (report)
+                             (sw-claude--commits-made root before report))
+                           root))))
 
 (provide 'sw-claude-commit)
 ;;; sw-claude-commit.el ends here

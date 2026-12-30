@@ -102,7 +102,7 @@ while [ ! -e end ]; do sleep 0.05; done"
                  (start (lambda (dir prompt)
                           (sw-claude-ephemeral
                            "test" prompt nil
-                           (lambda () (push default-directory done))
+                           (lambda (_report) (push default-directory done))
                            dir)
                           (get-buffer-process
                            (sw-claude-commit-test--ephemeral-buffer dir))))
@@ -295,6 +295,77 @@ regexp of the warning that says why."
       (should (equal (nth 0 args) "commit"))
       (should (functionp (nth 3 args)))
       (should (file-equal-p (nth 4 args) root)))))
+
+(defun sw-claude-commit-test--run (script)
+  "Run `sw-claude-commit' here with a launcher that is the shell SCRIPT.
+Return the warnings, once the run is over."
+  (let ((sw-claude-ephemeral-log-file (make-temp-file "sw-test-log-")))
+    (unwind-protect
+        (sw-claude-commit-test--warnings
+          (cl-letf (((symbol-function 'sw-notify) #'ignore)
+                    ((symbol-function 'display-buffer) #'ignore)
+                    ((symbol-function 'sw-claude--resign-commits) #'ignore))
+            (sw-test-with-fake-program "launcher"
+                (concat "cat > /dev/null\n" script)
+              (let ((sw-claude-airlock-script "launcher")
+                    (inhibit-message t))
+                (sw-claude-commit)
+                (let ((buffer (get-buffer
+                               (format "*claude-commit:%s*"
+                                       (sw-claude--dir-name
+                                        default-directory)))))
+                  (sw-claude-commit-test--wait (get-buffer-process buffer))
+                  (kill-buffer buffer))))))
+      (delete-file sw-claude-ephemeral-log-file))))
+
+(defconst sw-claude-commit-test--session
+  "echo two >> file.txt
+git -c user.name=Sandbox -c user.email=sandbox@example.com commit -qam two\n"
+  "A launcher script whose session commits as the sandbox.")
+
+(ert-deftest sw-claude-commit-test-finishes-what-has-no-report ()
+  (sw-test-with-git-repo
+    (let ((sw-claude--commits-to-review nil))
+      (sw-claude-commit-test--commit "one")
+      (sw-claude-commit-test--run sw-claude-commit-test--session)
+      (should-not sw-claude--commits-to-review)
+      (should (equal (sw-claude-commit-test--subjects) '("two" "one")))
+      (should (equal (sw-claude-commit-test--identities)
+                     (list sw-test-host-identity))))))
+
+(ert-deftest sw-claude-commit-test-runs-no-git-before-a-review ()
+  (sw-test-with-git-repo
+    (let* ((sw-claude--commits-to-review nil)
+           ;; What the session leaves in the config of git for the host to run
+           (ran (expand-file-name ".git/ran"))
+           (planted (expand-file-name ".git/planted")))
+      (sw-claude-commit-test--commit "one")
+      (write-region (format "#!/bin/sh\necho ran >> %s\n" ran)
+                    nil planted nil 'silent)
+      (set-file-modes planted #o700)
+      (let ((warnings (sw-claude-commit-test--run
+                       (concat sw-claude-commit-test--session
+                               "git config core.fsmonitor " planted "\n"
+                               "echo 'claude-airlock: .git/config changed'"))))
+        (should (= (length warnings) 1))
+        (should (string-match-p "left unsigned" (caar warnings))))
+      (should-not (file-exists-p ran))
+      ;; Nor does another run, which would have nothing to report
+      (should-error (sw-claude-commit) :type 'user-error)
+      ;; Not finished unless reviewed
+      (cl-letf (((symbol-function 'yes-or-no-p) #'ignore))
+        (sw-claude-commit-finish))
+      (should-not (file-exists-p ran))
+      (should sw-claude--commits-to-review)
+      ;; Reviewed, and put right
+      (sw-test-git "config" "--unset" "core.fsmonitor")
+      (cl-letf (((symbol-function 'yes-or-no-p) #'always)
+                ((symbol-function 'sw-claude--resign-commits) #'ignore))
+        (should (sw-claude-commit-test--warnings (sw-claude-commit-finish))))
+      (should (equal (sw-claude-commit-test--identities)
+                     (list sw-test-host-identity)))
+      (should-not sw-claude--commits-to-review)
+      (should-error (sw-claude-commit-finish) :type 'user-error))))
 
 (ert-deftest sw-claude-commit-test-needs-a-repository ()
   (sw-test-with-temp-dir
