@@ -187,9 +187,8 @@ the primary font.")
 ;; Prefer newer .el files over older .elc
 (setq load-prefer-newer t)
 
-;; Disable bidirectional text scanning for performance
-(setq-default bidi-display-reordering 'left-to-right
-              bidi-paragraph-direction 'left-to-right)
+;; Do not scan text for its direction, for performance
+(setq-default bidi-paragraph-direction 'left-to-right)
 (setq bidi-inhibit-bpa t)
 
 ;; Faster rendering
