@@ -116,6 +116,14 @@ of the theme before it."
   :config
   (load-theme 'creamy t))
 
+;; The themes have these in italics.  The font has none, so a graphical frame
+;; draws them upright, but a terminal such as Termux slants the font itself.
+;; This spec comes after those of a theme.
+(dolist (face '(font-lock-doc-face
+                font-lock-comment-face
+                completions-annotations))
+  (face-spec-set face '((((type tty)) :slant normal))))
+
 ;;; Terminal colours
 
 (defconst sw-terminal-palette

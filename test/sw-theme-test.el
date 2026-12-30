@@ -53,6 +53,19 @@ Calls the function of term/xterm.el for it, that Emacs 31 renamed."
           (should (equal custom-enabled-themes '(wombat))))
       (mapc #'disable-theme custom-enabled-themes))))
 
+(ert-deftest sw-theme-test-no-italics-in-a-terminal ()
+  (let ((custom-theme-directory sw-theme-test--themes))
+    (unwind-protect
+        (progn
+          (load-theme 'creamy-dark t)
+          (dolist (face '(font-lock-doc-face
+                          font-lock-comment-face
+                          completions-annotations))
+            (should (eq (face-attribute face :slant nil t) 'normal))
+            ;; The rest of the theme stays
+            (should (face-foreground face))))
+      (mapc #'disable-theme custom-enabled-themes))))
+
 (ert-deftest sw-theme-test-terminal-palette-is-for-a-light-background ()
   (let ((mode (frame-parameter nil 'background-mode))
         (face 'sw-theme-test-palette-0))
