@@ -34,6 +34,12 @@
 (use-package diredfl
   :hook (dired-mode . diredfl-mode))
 
+;; The two packages below depend on it and come from the same repository.
+;; Elpaca only shares a clone with packages queued earlier: left to be queued
+;; as a dependency, it checks out the repository at the same time as
+;; dired-subtree, and either can fail on the lock of git.
+(use-package dired-hacks-utils)
+
 ;; Subtree expansion
 (use-package dired-subtree
   :after dired
