@@ -10,6 +10,17 @@
 (defvar elpaca-lock-file (expand-file-name "elpaca-lock.el" sw-config-directory))
 (defvar elpaca-builds-directory (expand-file-name "builds/" elpaca-directory))
 (defvar elpaca-sources-directory (expand-file-name "sources/" elpaca-directory))
+;; The installer below is that of elpaca, but for the commit it checks out
+(defun sw-elpaca--locked-ref ()
+  "Return the commit of elpaca in `elpaca-lock-file', or nil if it has none.
+The installer runs what it clones before elpaca reads the lock file, it
+would be the latest commit, whatever it is."
+  (when (file-readable-p elpaca-lock-file)
+    (with-temp-buffer
+      (insert-file-contents elpaca-lock-file)
+      (let ((entry (alist-get 'elpaca (read (current-buffer)))))
+        (plist-get (plist-get entry :recipe) :ref)))))
+
 ;; Full clone (no :depth): elpaca-use-package lives in this same checkout
 ;; and the lock file pins it to an older commit, which a shallow clone of
 ;; elpaca's current HEAD does not contain, so its install fails and every
@@ -33,7 +44,9 @@
                                                       (list (format "--depth=%d" depth) "--no-single-branch"))
                                                   ,(plist-get order :repo) ,repo))))
                   ((zerop (call-process "git" nil buffer t "checkout"
-                                        (or (plist-get order :ref) "--"))))
+                                        (or (plist-get order :ref)
+                                            (sw-elpaca--locked-ref)
+                                            "--"))))
                   (emacs (concat invocation-directory invocation-name))
                   ((zerop (call-process emacs nil buffer nil "-Q" "-L" "." "--batch"
                                         "--eval" "(byte-recompile-directory \".\" 0 'force)")))
