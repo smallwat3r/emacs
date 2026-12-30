@@ -5,6 +5,7 @@
 
 ;;; Code:
 
+(require 'project)
 (require 'seq)
 
 (declare-function pet-executable-find "pet" (executable &optional search-globally))
@@ -19,7 +20,8 @@
     ((terraform-mode) "terraform-ls" "serve"))
   "The LSP servers, each as ((MODE...) PROGRAM ARGUMENT...).
 As in `eglot-server-programs', which they go to.  Eglot starts in every
-MODE, and says when PROGRAM is missing.")
+MODE of a trusted project, see `sw-eglot-ensure', and says when PROGRAM
+is missing.")
 
 ;;; Diagnostics
 
@@ -73,14 +75,73 @@ server says of the symbol at point."
     (add-to-list 'eglot-server-programs server))
 
   (sw-eglot--hide-diagnostics)
-  (add-hook 'eglot-managed-mode-hook #'sw-eglot--no-diagnostics-in-echo-area)
+  (add-hook 'eglot-managed-mode-hook #'sw-eglot--no-diagnostics-in-echo-area))
 
-  ;; Never start an LSP server over Tramp. Treat remote boxes as if no
-  ;; servers are installed, avoiding slow connections and "Server died"
-  ;; errors when the binary is missing on the remote PATH.
-  (advice-add 'eglot-ensure :before-while
-              (lambda (&rest _)
-                (not (file-remote-p default-directory)))))
+;;; Trusted projects
+
+;; A server runs code of the project it is started in: pet takes the server
+;; itself from the virtualenv there, and rust-analyzer runs build scripts.  To
+;; open a file of a project just cloned should not be enough for that.
+
+(defcustom sw-eglot-trusted-directories nil
+  "The directories Eglot starts in by itself, with those below them.
+`sw-eglot-trust' adds to them."
+  :type '(repeat directory)
+  :risky t
+  :group 'tools)
+
+(defvar sw-eglot--refused nil
+  "The projects that were not trusted when asked, not asked about again.")
+
+(defun sw-eglot--root ()
+  "Return the root of the project of this buffer, or its directory."
+  (file-name-as-directory
+   (file-truename (if-let* ((project (project-current)))
+                      (project-root project)
+                    default-directory))))
+
+(defun sw-eglot--trusted-p (root)
+  "Non-nil if ROOT is one of `sw-eglot-trusted-directories' or below one."
+  (seq-some (lambda (directory) (file-in-directory-p root directory))
+            sw-eglot-trusted-directories))
+
+(defun sw-eglot-trust ()
+  "Trust the project of this buffer, now and later, and start Eglot in it."
+  (interactive)
+  (let ((root (sw-eglot--root)))
+    (setq sw-eglot--refused (delete root sw-eglot--refused))
+    (unless (sw-eglot--trusted-p root)
+      (customize-save-variable 'sw-eglot-trusted-directories
+                               (cons (abbreviate-file-name root)
+                                     sw-eglot-trusted-directories))))
+  (eglot-ensure))
+
+(defun sw-eglot--ask ()
+  "Ask whether to trust the project of this buffer, once for each project.
+For `post-command-hook', so that only a file the user looks at asks."
+  (remove-hook 'post-command-hook #'sw-eglot--ask t)
+  (let ((root (sw-eglot--root)))
+    (cond ((sw-eglot--trusted-p root) (eglot-ensure))
+          ((member root sw-eglot--refused))
+          ((yes-or-no-p (format "Trust %s, its LSP server can run its code? "
+                                (abbreviate-file-name root)))
+           (sw-eglot-trust))
+          (t
+           (push root sw-eglot--refused)
+           (message "%s" (substitute-command-keys
+                          "Eglot is off here, \\[sw-eglot-trust] starts it"))))))
+
+(defun sw-eglot-ensure ()
+  "Start Eglot in this buffer if its project is trusted, else ask about it.
+For the hooks of the modes.  Never over Tramp: remote boxes are treated
+as if they had no servers, which avoids slow connections, and \"Server
+died\" errors when the program is missing on the remote PATH."
+  (when (and buffer-file-name
+             (not (file-remote-p default-directory)))
+    (let ((root (sw-eglot--root)))
+      (cond ((sw-eglot--trusted-p root) (eglot-ensure))
+            ((not (member root sw-eglot--refused))
+             (add-hook 'post-command-hook #'sw-eglot--ask nil t))))))
 
 ;;; Missing servers
 
@@ -111,7 +172,7 @@ its Babel languages with the first org file."
 (dolist (mode (mapcan (lambda (server) (copy-sequence (car server)))
                       sw-eglot-servers))
   (let ((hook (intern (format "%s-hook" mode))))
-    (add-hook hook #'eglot-ensure)
+    (add-hook hook #'sw-eglot-ensure)
     (add-hook hook #'sw-eglot-warn-missing-server)))
 
 ;; Consult integration for eglot

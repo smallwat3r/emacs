@@ -18,6 +18,10 @@
 (defvar flymake-diagnostic-functions)
 (defvar sw-eglot-servers)
 (defvar sw-eglot--servers-warned)
+(defvar sw-eglot-trusted-directories)
+(defvar sw-eglot--refused)
+(declare-function sw-eglot-ensure "sw-eglot" ())
+(declare-function sw-eglot-trust "sw-eglot" ())
 (declare-function flymake-diagnostics "flymake" (&optional beg end))
 (declare-function flymake-make-diagnostic "flymake"
                   (locus beg end type text &optional data overlay-properties))
@@ -59,6 +63,66 @@
   ;; The mode has none, or eglot does not start
   (should-not (sw-eglot-test--warnings 'text-mode))
   (should-not (sw-eglot-test--warnings 'sw-test-mode "/ssh:host:/")))
+
+;;; Trusted projects
+
+(defun sw-eglot-test--open (file answer)
+  "Open FILE as the hook of a mode does, with a command run after.
+Return what happened: `asked', to which the answer is ANSWER, `started'
+and `saved', in order."
+  (let (happened)
+    (cl-letf (((symbol-function 'eglot-ensure)
+               (lambda () (push 'started happened)))
+              ((symbol-function 'yes-or-no-p)
+               (lambda (&rest _) (push 'asked happened) answer))
+              ((symbol-function 'customize-save-variable)
+               (lambda (variable value &rest _)
+                 (push 'saved happened)
+                 (set variable value))))
+      (with-temp-buffer
+        (setq buffer-file-name file
+              default-directory (file-name-directory file))
+        (let ((inhibit-message t))
+          (sw-eglot-ensure)
+          (run-hooks 'post-command-hook)
+          (run-hooks 'post-command-hook))
+        (setq buffer-file-name nil)))
+    (nreverse happened)))
+
+(ert-deftest sw-eglot-test-asks-once-to-trust-a-project ()
+  (sw-test-with-temp-dir
+    (let ((one (expand-file-name "one/a.py"))
+          (below (expand-file-name "one/sub/b.py"))
+          (two (expand-file-name "two/a.py"))
+          (sw-eglot-trusted-directories nil)
+          (sw-eglot--refused nil))
+      (dolist (dir '("one/.git" "one/sub" "two/.git"))
+        (make-directory dir t))
+      (cl-letf (((symbol-function 'project-current)
+                 (lambda (&rest _)
+                   (cons 'transient
+                         (locate-dominating-file default-directory ".git")))))
+        ;; Refused, not asked again
+        (should (equal (sw-eglot-test--open one nil) '(asked)))
+        (should (equal (sw-eglot-test--open below t) nil))
+        ;; Another project is asked about, then trusted
+        (should (equal (sw-eglot-test--open two t) '(asked saved started)))
+        (should (equal (sw-eglot-test--open two nil) '(started)))
+        ;; Not the one next to it
+        (should (equal (sw-eglot-test--open one nil) nil))
+        ;; All that is below a trusted directory is
+        (let ((sw-eglot-trusted-directories (list default-directory)))
+          (should (equal (sw-eglot-test--open below nil) '(started))))))))
+
+(ert-deftest sw-eglot-test-starts-in-local-files-alone ()
+  (let ((sw-eglot-trusted-directories '("/"))
+        (sw-eglot--refused nil))
+    (should-not (sw-eglot-test--open "/ssh:host:/project/a.py" t))
+    ;; As the buffers that fontify the code of a document
+    (with-temp-buffer
+      (cl-letf (((symbol-function 'eglot-ensure)
+                 (lambda () (ert-fail "Started"))))
+        (sw-eglot-ensure)))))
 
 ;;; Diagnostics
 
