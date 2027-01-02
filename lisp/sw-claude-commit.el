@@ -13,6 +13,8 @@
 (require 'sw-claude-core)
 (require 'sw-claude-launcher)
 
+(declare-function sw-pinentry-claim "sw-tools" ())
+
 ;;; Ephemeral runs
 
 (defvar sw-claude-ephemeral-log-file
@@ -164,8 +166,7 @@ loop is free, a synchronous call would deadlock until gpg gives up."
   (if (zerop (call-process "git" nil nil nil
                            "rev-parse" "--verify" "-q" "@{upstream}"))
       (progn
-        (require 'pinentry)
-        (pinentry-start 'quiet)
+        (sw-pinentry-claim)
         ;; git-sign-unpushed (dotfiles) aborts the rebase when signing
         ;; fails, so a missed passphrase prompt never leaves HEAD
         ;; detached.  The -C is for `sw-run-async' to say which

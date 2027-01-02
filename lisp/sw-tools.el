@@ -53,8 +53,33 @@
 
 ;;; Pinentry for GPG
 
+(defvar pinentry--connection-process-list)
+(declare-function pinentry-start "pinentry" (&optional quiet))
+(declare-function pinentry-stop "pinentry" ())
+
 (use-package pinentry
   :hook (sw-first-input . pinentry-start))
+
+(defun sw-pinentry-claim ()
+  "Make this Emacs the one that answers the gpg prompts.
+Every Emacs listens on the same socket path and the last one to start
+gets the prompts, so the daemon can take them from the Emacs in use.
+It may have no frame to prompt in, and gpg then reports the signature
+as cancelled.  `pinentry-start' does nothing when this Emacs already
+listens, even on a socket that was replaced, hence the stop.
+
+Does nothing while a prompt is open here, stopping would cancel it.
+Errors are only reported, they must not prevent git from running."
+  (with-demoted-errors "Pinentry claim failed: %S"
+    (require 'pinentry)
+    (unless pinentry--connection-process-list
+      (pinentry-stop)
+      (pinentry-start 'quiet))))
+
+;; Added once Magit is loaded, an earlier `add-hook' would replace the
+;; default value of the hook, which saves the repository buffers
+(with-eval-after-load 'magit-process
+  (add-hook 'magit-pre-start-git-hook #'sw-pinentry-claim))
 
 ;;; Helpful - better help buffers
 
